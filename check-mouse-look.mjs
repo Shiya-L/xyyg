@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {createMouseLook,mousePitch} from './src/mouse-look.js';
+const a=createMouseLook();
+a.add(0,-1440);assert.deepEqual(a.take(1/60),[0,0]);
+a.add(12,-12);const [x,up]=a.take(1/60);assert.equal(x,12);assert.ok(up>0&&up<.012);
+a.add(0,12);assert.ok(a.take(1/60)[1]<0);
+for(let i=0;i<50;i++)a.add(0,-180);
+assert.ok(a.take(1/60)[1]<=.034);assert.deepEqual(a.take(1/60),[0,0]);
+a.add(0,10);a.reset();assert.deepEqual(a.take(1/60),[0,0]);
+assert.ok(mousePitch(100)<1.33&&mousePitch(-100)>-1.33);
+console.log('Verified normal input, spike rejection, rate cap, and no delayed drift.');

@@ -1,0 +1,19 @@
+# Local dependencies, tests and media
+/node_modules/
+/.playwright-cli/
+/output/
+/成品/
+*.log
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.DS_Store
+Thumbs.db
+
+# Former walker prototype (not used by the offline build)
+/src/sourced-walker.js
+/src/assets/casual-walker.glb

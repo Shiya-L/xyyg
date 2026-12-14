@@ -1,0 +1,60 @@
+import * as T from 'three';
+
+const times=[
+  {title:'晴日',zenith:0x3689cf,haze:0xdff3ff,sky:0xd2e5ff,ground:0xffedda,skyPower:1.48,color:0xfff2dc,intensity:2.9,sun:[-422,385,245],fog:0xc3d6e7,density:.00138},
+  {title:'日落',zenith:0x786fac,haze:0xffb57b,sky:0xe1d9fa,ground:0xffbfa1,skyPower:1.37,color:0xffb164,intensity:3.18,sun:[-540,170,-125],fog:0xf5be99,density:.00194},
+  {title:'晚自习',zenith:0x0b1435,haze:0x516386,sky:0x94b7fb,ground:0x968eaf,skyPower:.67,color:0xb7d8ff,intensity:.4,sun:[-260,350,170],fog:0x29334f,density:.00243}
+];
+export function lighting(scene,renderer,world,compact){
+  const sun=new T.DirectionalLight(),sky=new T.HemisphereLight();
+  sun.target.position.set(0,0,-202);
+  scene.add(sky,sun,sun.target);
+  sun.castShadow=true;
+  sun.shadow.mapSize.setScalar(compact?2048:4096);
+  Object.assign(sun.shadow.camera,{left:-368,right:368,top:351,bottom:-351,near:10,far:1200});
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.bias=-.00008;sun.shadow.normalBias=.115;
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
+  const uniforms={topColor:{value:new T.Color()},lowColor:{value:new T.Color()},sunDir:{value:new T.Vector3()},night:{value:0}};
+  const dome=new T.Mesh(new T.SphereGeometry(1620,32,24),new T.ShaderMaterial({
+    side:T.BackSide,uniforms,depthWrite:false,
+    vertexShader:'varying vec3 direction;void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:`
+    varying vec3 direction;
+    uniform vec3 topColor,lowColor,sunDir;
+    uniform float night;
+    float hash(vec2 p){return fract(sin(dot(p,vec2(125.1,352.6)))*39842.53);}
+    float noise(vec2 p){
+      vec2 k=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+      return mix(mix(hash(k),hash(k+vec2(1,0)),f.x),mix(hash(k+vec2(0,1)),hash(k+vec2(1,1)),f.x),f.y);
+    }
+    void main(){
+      vec3 dir=normalize(direction);
+      float h=max(dir.y,0.);
+      vec3 color=mix(lowColor,topColor,pow(smoothstep(-.02,.65,h),.57));
+      vec2 p=dir.xz/(h+.025)*2.4;
+      float cloud=.55*noise(p)+.26*noise(2.2*p)+.13*noise(5.*p)+.06*noise(14.*p);
+      color=mix(color,vec3(1.,.98,.95),smoothstep(.51,.84,cloud)*.67*smoothstep(0.,.18,h)*(1.-night));
+      float d=max(dot(dir,sunDir),0.);
+      color+=vec3(1.,.84,.58)*(smoothstep(.99962,.9998,d)+.45*pow(d,25.))*(1.-night);
+      gl_FragColor=vec4(color,1.);
+      #include <colorspace_fragment>
+    }`
+  }));
+  dome.renderOrder=100;scene.add(dome);
+  function change(i){
+    const state=times[i];
+    sky.color.setHex(state.sky);sky.groundColor.setHex(state.ground);sky.intensity=state.skyPower;
+    sun.color.setHex(state.color);sun.intensity=state.intensity;
+    sun.position.set(...state.sun).add(sun.target.position);
+    uniforms.topColor.value.setHex(state.zenith);uniforms.lowColor.value.setHex(state.haze);
+    uniforms.night.value=i===2?.95:0;uniforms.sunDir.value.set(...state.sun).normalize();
+    scene.fog=new T.FogExp2(state.fog,state.density);
+    scene.background=scene.fog.color;
+    world.night(i===2);
+    renderer.shadowMap.needsUpdate=true;
+    return state.title;
+  }
+  return {change,dome};
+}
