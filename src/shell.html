@@ -22,6 +22,7 @@
   <nav class="modes glass" aria-label="视角">
     <button id="fly" aria-pressed="true"><i data-i="air"></i>航拍</button>
     <button id="walk" aria-pressed="false"><i data-i="walk"></i>步行</button>
+    <button id="room-toggle" type="button" aria-haspopup="dialog"><span id="room-badge">联机</span></button>
   </nav>
   <div class="tools">
     <button class="glass circle" id="time" aria-label="切换时间" title="切换时间"><i data-i="sun"></i></button>
@@ -61,6 +62,25 @@
     <div id="list"></div>
   </div>
   <p>选择地点切换视角，也可直接点地图探索。高三（19）班在崇学楼一楼，从广场这头数第二间。</p>
+</dialog>
+<dialog id="room-dialog" aria-labelledby="room-title">
+  <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>
+  <h2 id="room-title">校园联机</h2>
+  <form id="room-form" novalidate>
+    <div id="room-controls">
+      <label for="room-name">昵称</label>
+      <input id="room-name" maxlength="32" placeholder="输入昵称" autocomplete="off">
+      <label for="room-code">房间码 <small>创建新房间可留空</small></label>
+      <input id="room-code" maxlength="6" placeholder="6 位房间码" spellcheck="false" autocapitalize="characters" autocomplete="off">
+      <div class="room-buttons"><button type="button" id="room-create">创建房间</button><button type="button" id="room-join">加入房间</button></div>
+    </div>
+  </form>
+  <div id="room-active" hidden>
+    <div class="room-codebox"><div><small>房间码</small><strong id="room-current"></strong></div><span id="room-count"></span></div>
+    <ul id="room-players" aria-label="房间里的玩家"></ul>
+    <div class="room-buttons"><button type="button" id="room-copy">复制邀请链接</button><button type="button" id="room-leave">离开房间</button></div>
+  </div>
+  <p id="room-message" role="status"></p>
 </dialog>
 <dialog id="manual">
   <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>

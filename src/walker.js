@@ -3,6 +3,7 @@ import * as T from 'three';
 export const JUMP_TIME=.66;
 export const jumpHeight=(t,h=.60)=>4*h*Math.max(0,t)*Math.max(0,1-t);
 
+const materialsByScene=new WeakMap();
 export function makeWalker(scene){
   const root=new T.Group();root.name='Blocky Steve';root.visible=false;scene.add(root);
   const skin='#b6815d',hair='#392821',shirt='#28a9b6',pants='#4b55aa',shoe='#4c5263';
@@ -52,7 +53,8 @@ export function makeWalker(scene){
     t.magFilter=T.NearestFilter;t.minFilter=T.NearestMipmapNearestFilter;
     return new T.MeshBasicMaterial({map:t,color:new T.Color().setScalar(shades[face])});
   }
-  const families={};
+  let families=materialsByScene.get(scene);
+  if(!families){families={};materialsByScene.set(scene,families)}
   function piece(kind,group,x,y,z,w,h,d){
     if(!families[kind])families[kind]=shades.map((_,i)=>texture(kind,i));
     const box=new T.Mesh(new T.BoxGeometry(w,h,d),families[kind]);box.position.set(x,y,z);group.add(box);return box;
@@ -67,7 +69,7 @@ export function makeWalker(scene){
     piece('leg',leg,0,-.311,0,.205,.621,.220);
     arms.push(arm);legs.push(leg);
   }
-  return {root,pose(phase,gain,jump=-1){
+  return {root,dispose(){root.removeFromParent();root.traverse(part=>part.geometry?.dispose())},pose(phase,gain,jump=-1){
     root.rotation.x=0;
     const swing=Math.sin(phase)*gain*1.20;
     const air=jump>=0?Math.sin(Math.PI*jump):0;

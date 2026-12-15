@@ -1,6 +1,5 @@
 import {build} from 'esbuild';
 import {readFile, writeFile, mkdir} from 'node:fs/promises';
-import {createServer} from 'node:http';
 
 const result = await build({entryPoints:['src/main.js'],bundle:true,minify:true,write:false,format:'iife',target:['es2020'],legalComments:'inline'});
 const css=await readFile('src/style.css','utf8');
@@ -15,9 +14,9 @@ await writeFile('index.html',html);
 await writeFile('成品/新野一高·校园漫游.html',html);
 console.log('index.html', (Buffer.byteLength(html)/1024).toFixed(), 'KiB');
 if(process.argv.includes('--serve')){
- createServer(async(req,res)=>{
-   if(!['/','/index.html'].includes(req.url.split('?')[0]))return res.writeHead(404).end();
-   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
-   res.end(await readFile('index.html'));
- }).listen(52150,'127.0.0.1',()=>console.log('http://127.0.0.1:52150'));
+ const {createCampusServer}=await import('./server.mjs');
+ const {server}=createCampusServer();
+ const port=Number(process.env.PORT??52150),lan=process.argv.includes('--lan');
+ if(!Number.isInteger(port)||port<1||port>65535)throw new Error('PORT must be 1–65535');
+ server.listen(port,lan?'0.0.0.0':'127.0.0.1',()=>console.log('http://127.0.0.1:'+port+(lan?' (LAN enabled)':'')));
 }

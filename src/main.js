@@ -5,6 +5,7 @@ import {makeWalker,cameraDistance,jumpHeight,JUMP_TIME} from './walker.js';
 import {lighting} from './light.js';
 import {createMouseLook, mousePitch} from './mouse-look.js';
 import {mainRoofHeight} from './main-roof.js';
+import {createMultiplayer} from './multiplayer.js';
 import {spots,maps,indexText,icon,mapPosition} from './navigation.js';
 
 const $=selector=>document.querySelector(selector), canvas=$('#campus');
@@ -142,7 +143,7 @@ function start(){
       prevMouse=[e.clientX,e.clientY];
     }
   });
-  const isDialog=()=>guide.open||manual.open;
+  const isDialog=()=>guide.open||manual.open||$('#room-dialog').open;
   const map=(full=false)=>{
     let s=ground()?walker:orbit;
     drawMap(full,s.x,s.z,s.yaw,index);
@@ -292,6 +293,33 @@ function start(){
     if(!ready||(!ground()&&index===0&&!flight&&!mapMoved))orbit=airAt(index);
     dirty=true;
   }
+  function walkerHeight(x,z){
+    let step=world.walkHeight(x,z);
+    if(Math.abs(x)<11.35&&z< -181.3&&z>=-192.6)step=clamp((-181.3-z)*.17,0,1.14);
+    if(Math.abs(x)<4.1&&Math.abs(z+162)<3.4)step=.55;
+    const offGround=freeFly||landing;
+    const inside=!offGround&&(spots[index].indoor||index===11);
+    const height=offGround?flightAlt:jump<0?0:jumpHeight(jump,inside?.39:.62);
+    return {step,height,offGround,inside};
+  }
+  const multiplayer=createMultiplayer({scene,dirty:()=>{dirty=true},
+    prepare(){releaseLook();cancel();keys.clear();stopStick();touchLift=0;lastSpace=-Infinity},
+    onJoined(slot){
+      select(2,'walk',false);
+      const x=spots[2].walk[0]+(slot%4)*2.3,z=spots[2].walk[1]-Math.floor(slot/4)*3.4;
+      [walker.x,walker.z]=safe(x,z);dirty=true;
+      queueMicrotask(()=>canvas.focus());
+    }
+  });
+  const radians=2*PI;
+  const compactNumber=n=>Math.round(n*1000)/1000;
+  function multiplayerPose(){
+    const {x,z,yaw}=walker,{step,height,offGround}=walkerHeight(x,z);
+    const phase=reduce?0:((offGround?flyPhase:stride)%radians+radians)%radians;
+    return [compactNumber(x),compactNumber(step+.025+height),compactNumber(z),
+      Math.atan2(Math.sin(yaw),Math.cos(yaw)),phase,compactNumber(offGround?flyBlend:stepGain),
+      compactNumber(offGround?-1:jump),Number(offGround),Number(ground()&&!seated)];
+  }
   function positionCamera(){
     settlingCamera=false;
     const view=cameraViews[viewIndex];
@@ -300,12 +328,7 @@ function start(){
     if(ground()){
       camera.fov=camera.aspect<1?75:70;camera.near=.055;
       const {x,z,yaw,pitch}=walker;
-      let step=world.walkHeight(x,z);
-      if(Math.abs(x)<11.35&&z< -181.3&&z>=-192.6)step=clamp((-181.3-z)*.17,0,1.14);
-      if(Math.abs(x)<4.1&&Math.abs(z+162)<3.4)step=.55;
-      const offGround=freeFly||landing;
-      const inside=!offGround&&(spots[index].indoor||index===11);
-      const height=offGround?flightAlt:jump<0?0:jumpHeight(jump,inside?.39:.62);
+      const {step,height,offGround,inside}=walkerHeight(x,z);
       const eye=step+1.57+height;
       if(seated||view==='first'){
         followDepth=0;
@@ -604,6 +627,7 @@ function start(){
     }
     if(jump>=0){jump+=dt/JUMP_TIME;if(jump>=1)jump=-1;dirty=true;}
     if(stepGain>.001){stepGain*=Math.exp(-dt*8);if(ground()&&!seated)dirty=true;}
+    if(multiplayer.tick(now,dt,multiplayerPose))dirty=true;
     const animate=!reduce&&!document.hidden&&!isDialog()&&now-lastPaint>85&&camera.position.distanceToSquared(v(0,22,-162))<46000;
     if(dirty||animate||settlingCamera){
       positionCamera();world.wave(now*.001);light.dome.position.copy(camera.position);
@@ -618,6 +642,7 @@ function start(){
   }
   resize();select(location.hash==='#19'?10:0,'fly',false);
   frame(performance.now());
+  if(new URLSearchParams(location.search).has('room')&&location.protocol!=='file:')queueMicrotask(()=>$('#room-toggle').click());
 }
 try{start()}catch(error){
   console.error(error);$('#loading p').textContent='三维场景未能启动。请用开启图形加速的新版 Chrome 或 Edge 打开。';

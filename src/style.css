@@ -130,3 +130,20 @@ dialog p{font-size:13px;color:#516461;line-height:1.85}
 
 #flight-status{position:fixed;z-index:5;top:115px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:16px;font-size:13px;pointer-events:none}
 #flight-status[hidden],.clean #flight-status,#walker-actions button[hidden]{display:none}
+
+/* Multiplayer is optional. The same entry still opens as an offline game. */
+#room-toggle #room-badge{white-space:nowrap}
+#room-dialog{width:min(92vw,470px);padding:29px}
+#room-controls label{display:block;margin:13px 0 5px;font-size:14px;font-weight:650}
+#room-controls label small,#room-active small{color:#566d64;font-weight:400}
+#room-controls input{width:100%;border:1px solid #bacac1;border-radius:10px;padding:10px 12px;background:#fff;color:#143b36;font:inherit}
+#room-code{text-transform:uppercase;letter-spacing:.10em}
+.room-buttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:17px}
+.room-buttons button{border:1px solid #b8c7bc;border-radius:100px;padding:8px 15px;color:#143d36;background:#e6efe7;cursor:pointer}
+.room-buttons button:first-child{color:#fff;background:#215b50;border-color:#215b50}
+.room-buttons button:disabled{opacity:.45;cursor:default}
+#room-controls[hidden],#room-active[hidden]{display:none}
+.room-codebox{display:flex;justify-content:space-between;align-items:center;background:#e5eee6;border-radius:12px;padding:10px 14px}
+.room-codebox strong{display:block;font:700 28px/1.25 ui-monospace,Consolas,monospace;letter-spacing:.12em}
+#room-players{padding-left:19px;margin:12px 0;font-size:14px}
+#room-message{margin-top:14px;min-height:2em}
