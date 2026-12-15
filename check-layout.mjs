@@ -42,6 +42,15 @@ assert.ok(Math.abs(world.walkHeight(deskX,-98.9)-(.145+podium19.rise))<.001,'wal
 assert.ok(Math.abs(world.walkHeight(81,-98.85)-.142)<.001,'19 floor remains below the platform');
 assert.ok(world.walkHeight(82.55,-106)===0,'desk step must not spill into the corridor');
 scene.updateMatrixWorld(true);
+// From the classroom, the front opening must lead through to the south gallery.
+const throughFront=(x,y)=>new Raycaster(new Vector3(x,y,-94),new Vector3(0,0,1),0,2)
+  .intersectObjects(scene.children,true);
+assert.equal(throughFront(82.55,1.6).length,0,'19 班前门应能从室内直接走出');
+const transom=throughFront(82.93,3.06);
+assert.ok(transom.length && transom.every(hit=>hit.object.material.transparent),
+  '19 班前门上方应透过玻璃看到外廊，班牌不能遮挡');
+assert.ok(throughFront(82.55,3.06).some(hit=>!hit.object.material.transparent),
+  '19 班前门亮窗应有中挺');
 const westBridge=world.plans.find(p=>p.kind==='building'&&Math.abs(p.x+61.35)<.01&&Math.abs(p.z+164.7)<.01);
 assert.ok(westBridge&&westBridge.d>26,'探微楼与致理楼之间的连廊应计入地图和飞行边界');
 assert.equal(world.clear(-61.35,-164.7),false,'未确认首层通道，保留连廊基座碰撞');

@@ -14,8 +14,9 @@ export const spots=[
   {name:'高三（19）班',air:[78,-99,60,2.8,.48],walk:[77.22,-99,-Math.PI/2,-.072],pin:[78,22,-99],indoor:true},
   {name:'崇学楼',air:[88,-98,65,-.98,.49],walk:[82.55,-88.18,0,.078],pin:[119,22,-99]},
   {name:'孔子像',air:[0,-74,29,-.17,.32],walk:[0,-67.9,0,.189],pin:[0,6,-74]},
-  {name:'崇礼楼',air:[105,-91.47,29.13,Math.PI,.334],walk:[106,-81.6,Math.PI,.18],pin:[106,22,-58],galleryHeight:9.65},
+  {name:'崇礼楼',air:[105,-91.47,29.13,Math.PI,.334],walk:[106,-81.6,Math.PI,.18],pin:[106,22,-58],galleryHeight:9.65,panBounds:[102.54,107.46,-92.44,-91.11]},
   {name:'探微楼与致理楼',air:[-57,-164.6,52,Math.PI/2,.18],walk:[-23,-164.6,Math.PI/2,.277],pin:[-58,18,-164.6],targetHeight:10.5},
+  {name:'教学楼内院',air:[148.94,-81.54,37,1.43,.082],walk:[41.15,-54.5,-.42,.146],pin:[147,14,-81],galleryHeight:13.49,panBounds:[147.78,149.08,-83.35,-79.82]},
 ];
 export function mapPosition(i){
   const pin=spots[i].pin;

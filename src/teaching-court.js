@@ -62,6 +62,48 @@ function fanCover(c,w,h){
   for(let j=0;j<7;j++)c.fillRect(200,50+j*7,72,3);
 }
 
+// A sample door on a non-enterable classroom. The photo is not of Class 19.
+function sampleDoor(k,x,y,z){
+  const {box,panel,cyl}=k;
+  const paint=0xc86525, alloy=0xb6b4a9;
+  box(x,y+1.59,z+.046,1.66,3.18,.112,paint);
+  box(x,y+1.18,z+.11,1.54,2.33,.025,0x683b21);
+  for(const s of [-1,1]){
+    const u=x+s*.385;
+    box(u,y+1.18,z+.133,.759,2.31,.042,s<0?0xde762b:0xd46b22);
+    for(const h of [.29,1.14,2])cyl(x+s*.762,y+h,z+.157,.014,.112,0x9c542b);
+    box(x+s*.122,y+1.05,z+.166,.059,.182,.024,alloy);
+    box(x+s*.174,y+1.095,z+.209,.157,.028,.038,0xe5dcc8);
+  }
+  box(x,y+2.754,z+.111,1.535,.712,.03,0x494849);
+  box(x,y+2.754,z+.14,.048,.71,.036,paint);
+  for(let i=-7;i<=7;i++)box(x+i*.109,y+2.754,z+.17,Math.abs(i)===7?.024:.012,.71,.022,alloy);
+  for(const d of [-1,0,1])box(x,y+2.754+d*.35,z+.17,1.555,.026,.028,alloy);
+  const b=x+1.516;
+  box(b,y+1.58,z+.062,1.13,.79,.054,0xd6d4c9);
+  for(const s of [-1,1])cyl(b+s*.44,y+1.987,z+.068,.013,.04,0x776953);
+  const board=paintBoard();
+  panel(b,y+1.58,z+.091,1.089,.747,0,board);
+  box(b,y+1.17,z+.1,1.13,.029,.127,alloy);
+  box(b+.35,y+1.2,z+.134,.091,.025,.018,0xffebca);
+}
+
+function paintBoard(){
+  return paint((c,w,h)=>{
+    c.fillStyle='#24423b';c.fillRect(0,0,w,h);
+    for(let i=0;i<460;i++){
+      c.fillStyle=i%3?'#f3efe606':'#10291e0d';
+      c.fillRect(i*113%w,i*i*19%h,9+i%66,2+i%7);
+    }
+    c.fillStyle='#f5eee0';c.font='26px KaiTi,serif';c.fillText('应到    人      请假    人',21,41);
+    c.font='italic 35px cursive';
+    ['A journey begins','with a single step.'].forEach((s,i)=>c.fillText(s,44,115+57*i));
+    c.font='32px KaiTi,serif';c.fillText('千里之行，始于足下。',34,245);
+    c.fillStyle='#e7c892';c.fillRect(21,262,w-42,2);
+    c.font='24px KaiTi,serif';c.fillText('今日值日                         班级寄语',22,301);
+  });
+}
+
 export function teachingFacades(k,H,poster){
   const {box,panel,label,line,block,shadow}=k;
   const glass=Array.from({length:9},(_,i)=>glazing(i));
@@ -143,7 +185,7 @@ export function teachingFacades(k,H,poster){
   const wireMap=new T.MeshLambertMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,map:canvasMap(1024,256,c=>{
     c.fillStyle='#887e6fc2';
     for(let i=0;i<64;i++)c.fillRect(i*16,0,1.1,256);
-    c.fillRect(0,216,1024,1.05);
+    for(const row of [78,148,216])c.fillRect(0,row,1024,1.05);
   })});
   const steel=new T.MeshStandardMaterial({roughness:.31,metalness:.32});
   const pipe=new T.CylinderGeometry(1,1,1,10);
@@ -154,13 +196,28 @@ export function teachingFacades(k,H,poster){
       return;
     }
     const count=Math.round(width/.078);
+    const ties=[1.389,2.17,2.96];
     for(let i=1;i<count;i++){
       const px=x+width*(i/count-.5);
       k.push(pipe,steel,px,y+2.42,z,.00135,2.78,.00135,0xb5a27f,0,false);
       for(const h of [1.105,1.389])k.push(pipe,steel,px,y+h,z,.0037,.042,.0037,0xe1c694,0,false);
-      k.push(pipe,steel,px,y+1.389,z,.0034,.029,.0034,0xe8d7ae,horizontal,false);
+      for(const h of ties)k.push(pipe,steel,px,y+h,z,.0034,.029,.0034,0xe8d7ae,horizontal,false);
     }
-    k.push(pipe,steel,x,y+1.389,z,.0014,width,.0014,0xb9ae98,horizontal,false);
+    for(const h of ties)k.push(pipe,steel,x,y+h,z,.0014,width,.0014,0xb9ae98,horizontal,false);
+  }
+  // East cross-wing, looking west. This bay runs along Z, across the court.
+  function crossGallery(){
+    const x=147.34,z=-81.42,y=.14+H*3;
+    box(x,y+.56,z+1.21,.19,.8,2.4,white);
+    for(let j=0;j<16;j++)box(x,y+.65,z-2.37+j*.153,.024,.87,.024,metal,0,false);
+    for(let j=0;j<5;j++)box(x,y+1.04,z+.08+j*.55,.05,.17,.05,metal,0,false);
+    line(v(x,y+1.14,z-2.42),v(x,y+1.14,z+2.42),.045,0xb7baba);
+    for(let j=0;j<62;j++){
+      const f=z-2.39+j*.078;
+      k.push(pipe,steel,x-.055,y+2.445,f,.0019,2.66,.0019,0x696d69,0,false);
+    }
+    for(const h of [1.43,2.16,2.95])
+      line(v(x-.055,y+h,z-2.41),v(x-.055,y+h,z+2.41),.0025,0x676b69);
   }
   function gallery(z,floors,roomStart){
     const lip=z+2.2, h=.14+floors*H;
@@ -184,6 +241,11 @@ export function teachingFacades(k,H,poster){
         if(!open){
           for(const s of [-1,1]){
             const dx=x+4.55*s;
+            if(!j && roomStart>0 && i===0 && s<0){
+              sampleDoor(k,dx,y,z);
+              windowAt(x-1.24,y+2.04,z,2.12,1,0);
+              continue;
+            }
             box(dx,y+1.25,z+.054,1.63,2.5,.12,0x97582e);
             for(const d of [-1,1]){
               box(dx+d*.39,y+1.24,z+.122,.745,2.37,.055,0xc77e38,0,false);
@@ -216,8 +278,11 @@ export function teachingFacades(k,H,poster){
     if(roomStart>0){
       for(const dx of [-12,0])for(const offset of [1.45,10.55]){
         const x=roomStart+dx+offset;
-        box(x,3.06,z+.088,1.58,.436,.12,0xd9dbd0);
-        label(x,3.06,z+.156,1.51,.386,0,dx?'第一教室':'高三（19）班','#fffbea',dx?'#386558':'#952e20',false,true);
+        // Keep the front-door sign above the glazed transom, below the soffit.
+        const hasTransom=dx===0?offset===10.55:offset===1.45;
+        const signY=hasTransom?3.52:3.06, height=hasTransom?.31:.436;
+        box(x,signY,z+.088,1.58,height,.12,0xd9dbd0);
+        label(x,signY,z+.156,1.51,height-.05,0,dx?'第一教室':'高三（19）班','#fffbea',dx?'#386558':'#952e20',false,true);
       }
       box(71.85,1.31,z+.12,.79,1,.2,0xa7aca9,0,false);
       box(71.85,1.31,z+.23,.714,.92,.024,0xf4f2ea,0,false);
@@ -238,9 +303,29 @@ export function teachingFacades(k,H,poster){
     gallery(z+6,floors,roomStart);
     for(const x of [59.5,158.5]){
       box(x,h+.65,z+1.2,5,1.33,14.4,white);
-      box(x,h+3.2,z+1.2,.6,.5,14.4,white);
-      for(const dz of [-5.6,1.2,8])box(x,h+2.25,z+dz,.6,1.98,.54,white);
+      for(const s of [-1,1]){
+        box(x+s*2.23,h+3.2,z+1.2,.51,.45,14.4,white);
+        for(const dz of [-5.65,1.2,8.05])box(x+s*2.23,h+2.17,z+dz,.5,1.98,.51,white);
+      }
+      for(const dz of [-5.65,1.2,8.05])box(x,h+3.2,z+dz,4.5,.45,.51,white);
     }
+    // West stair landing, with the projecting rail and 2 × 3 vent pattern.
+    for(let j=1;j<floors;j++){
+      const y=.14+j*H,t=z+8.2;
+      box(58.56,y+1.89,t,2.53,3.81,.34,white);
+      for(const dx of [-.31,.31])for(const h of [1.24,1.89,2.54]){
+        box(58.56+dx,y+h,t+.18,.39,.45,.042,0x575658,0,false);
+        box(58.56+dx,y+h-.23,t+.222,.439,.046,.116,0xd6d6cf,0,false);
+      }
+      box(56.8,y,z+7.15,1.95,.17,2.52,white);
+      for(let i=0;i<=16;i++)box(55.9,y+.59,z+6+i*.145,.023,1,.024,metal,0,false);
+      box(55.9,y+1.09,z+7.16,.052,.055,2.38,metal);
+      for(const dz of [6,8.32]){
+        box(56.59,y+1.09,z+dz,1.42,.05,.05,metal);
+        for(let i=1;i<=9;i++)box(55.9+i*.146,y+.59,z+dz,.025,1,.026,metal,0,false);
+      }
+    }
+    if(roomStart>0)crossGallery();
     label(56.86,h-2.36,z-4.58,1.78,5.63,-PI/2,name,'#534037','',true);
     panel(56.86,7.53,z-2.12,5.57,7.43,-PI/2,poster);
     shadow(109,z-5.87,130,3);

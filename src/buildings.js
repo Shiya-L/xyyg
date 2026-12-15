@@ -189,6 +189,10 @@ export function buildings(k,garden,seatRooms,trees){
             else for(let t=1;t<14;t++)B(u+gap*(t/14-.5),y+.77,rear+.23,.044,.66,.043,0x82908e,false);
           }
           B(0,y+.455,rear+.19,len,.055,.29,0xf0e1d0,false);
+        }else if(x===155 && z===-79 && j===3){
+          // The fourth-floor photo bay has its own open rail in teaching-court.
+          B(-len/3,y+.45,rear+.23,len/3,.82,.24,paint);
+          B(len/4,y+.45,rear+.23,len/2,.82,.24,paint);
         }else B(0,y+.45,rear+.23,len,.82,.24,paint);
         B(0,y+1.14,rear+.21,len,.065,.12,0x4f6064);
         for(let i=0;i<=n*2;i++) B(i*gap/2-len/2,y+1,rear+.2,.06,.36,.06,0x5f6868,false);
