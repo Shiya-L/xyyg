@@ -23,6 +23,7 @@
     <button id="fly" aria-pressed="true"><i data-i="air"></i>航拍</button>
     <button id="walk" aria-pressed="false"><i data-i="walk"></i>步行</button>
     <button id="room-toggle" type="button" aria-haspopup="dialog"><span id="room-badge">联机</span></button>
+    <button id="chat-toggle" type="button" aria-haspopup="dialog" title="T 打开房间聊天" hidden>聊天</button>
   </nav>
   <div class="tools">
     <button class="glass circle" id="time" aria-label="切换时间" title="切换时间"><i data-i="sun"></i></button>
@@ -52,6 +53,7 @@
 </button>
 <div id="stick"><div></div></div>
 <div id="crosshair" aria-hidden="true"></div>
+<div id="seat-prompt" hidden></div>
 <div id="flight-status" class="glass" hidden></div>
 <div id="walker-actions" hidden><button id="walker-view" class="glass" title="F5 / V 切换视角" aria-label="切换步行视角">第三人称 · 背视</button><button id="walker-jump" class="glass" title="Space">跳跃</button><button id="walker-flight" class="glass" title="双击空格" aria-pressed="false">起飞</button><button id="walker-up" class="glass" hidden>上升</button><button id="walker-down" class="glass" hidden>下降</button></div>
 <dialog id="guide">
@@ -82,13 +84,23 @@
   </div>
   <p id="room-message" role="status"></p>
 </dialog>
+<ol id="chat-feed" role="log" aria-label="房间公屏" hidden></ol>
+<dialog id="chat-dialog" aria-label="房间聊天">
+  <form id="chat-form">
+    <label class="chat-label" for="chat-input">房间公屏</label>
+    <input id="chat-input" type="text" maxlength="160" placeholder="输入消息，回车发送" autocomplete="off" enterkeyhint="send" autofocus>
+    <button type="submit">发送</button>
+    <button id="chat-cancel" type="button" aria-label="关闭聊天">×</button>
+  </form>
+</dialog>
 <dialog id="manual">
   <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>
   <h2>漫游指南</h2>
   <h3>航拍</h3><p>拖动旋转，滚轮或双指缩放。右键拖动可平移。点击地标飞近，双击地面可落地步行。</p>
   <h3>步行</h3><p>电脑上点一下场景，移动鼠标转头，按 Esc 放开鼠标；WASD 移动、Shift 快走、空格跳跃。按 F5 或 V 切换第一人称、第三人称背视和正视。手机保留摇杆和滑动转头，点视角按钮切换。</p>
   <h3>飞行</h3><p>在室外步行时双击空格起飞。WASD 飞行，按住空格上升，按住 Shift 下降。在空地上方再双击空格即可降落。也可用屏幕上的起飞、上升和下降按钮。航拍是另一种独立视角。</p>
-  <h3>高三（19）班</h3><p>按 C 回到教室，按 F 坐下或回到过道。也可以从崇学楼一楼走廊进出教室前后门。</p>
+  <h3>高三（19）班</h3><p>按 C 回到高三（19）班。走近任意座位，用准星对准椅子按 F 坐下，再按 F 或移动起身；手机用「坐下」按钮。也可以从崇学楼一楼走廊进出教室前后门。</p>
+  <h3>联机聊天</h3><p>进房间后按 T 或点「聊天」，回车发到本房间公屏，Esc 取消。</p>
   <h3>找路</h3><p>点击地图或地点旁的箭头换站。按 M 开地图，点「航拍」或「步行」切换视角，按 H 隐藏界面，按 Esc 恢复。自动导览会依次播放各处的视角。</p>
   <p class="note">方块角色为自行绘制，与 Mojang 或 Microsoft 无关。根据三段航拍、地图及校园照片近似复原。19 班前墙和课桌参照实拍，桌椅数量与后墙为示意。另有一间红楼示意教室。其余建筑暂为外观模型。</p>
 </dialog>

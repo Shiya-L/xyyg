@@ -205,7 +205,7 @@ export function courtyard(k,tree,walk,grass){
   const {box,block,cyl,slab,panel,line,shadow}=k;
   const silver=0x868e8a;
   // Square planter and concrete paths along the brick court.
-  walk(98,-78.8,94,24.45,0xc29880,.069);
+  walk(100,-78.8,98,24.45,0xaa7262,.069);
   box(65,.328,-78.4,5.72,.546,5.72,0x696e70);
   box(65,.603,-78.4,5.77,.105,5.77,0xd6d5ca);
   grass(65,-78.4,5.41,5.41,.667);
@@ -220,11 +220,11 @@ export function courtyard(k,tree,walk,grass){
     if(i%3===0)k.orb(x+.06,.97,z+.03,.056,0xb878a0);
   }
   shadow(65,-78.4,12,12);
-  for(const z of [-89.02,-69.22,-113.18]){
+  for(const z of [-87.24,-68.62,-113.18]){
     slab(98,z,94,3.89,0xd1d0c9,.09);
     for(let i=0;i<22;i++){
       const x=54+i*4.25;
-      slab(x,z,1.76,.096,0xfffcef,.102);
+      if(z!==-68.62)slab(x,z,1.76,.096,0xfffcef,.102);
       if(i%3===0){
         cyl(x,.104,z+.87,.328,.011,0x64605b);
         cyl(x,.113,z+.87,.297,.01,0x838078);
@@ -245,7 +245,7 @@ export function courtyard(k,tree,walk,grass){
       }
     }
   })}));
-  for(const [x,z,a,i] of [[55,-83,0,0],[55,-74,0,1],[85,-69.9,0,2],[92,-109.4,0,0],[51,-95,PI/2,2],[-51,-95,PI/2,0],[-51,-62,PI/2,1],[51,-49,PI/2,0]]){
+  for(const [x,z,a,i] of [[55,-83,0,0],[55,-74,0,1],[92,-109.4,0,0],[51,-95,PI/2,2],[-51,-95,PI/2,0],[-51,-62,PI/2,1],[51,-49,PI/2,0]]){
     const co=Math.cos(a),si=Math.sin(a);
     box(x,1.55,z,3.52,1.47,.155,silver,a);
     for(const s of [-1,1]){
@@ -258,29 +258,23 @@ export function courtyard(k,tree,walk,grass){
     block(x,z,co*3.7+si*.2,co*.2+si*3.7);
     shadow(x,z,co*5+si*1.6,co*1.6+si*5);
   }
-  for(const [x,z] of [[62,-74],[87.4,-69.9],[94.42,-109.4],[52.18,-92],[-51,-91]]){
+  for(const [x,z] of [[62,-74],[87.4,-88.9],[94.42,-109.4],[52.18,-92],[-51,-91]]){
     box(x,.56,z,.521,.959,.518,0x227059);
     box(x,1.053,z,.579,.087,.579,0x258563);
     box(x,1.111,z,.217,.063,.086,0x275b46);
     block(x,z,.54,.54);
   }
-  for(const x of [59,72,86,97,110,124,139]){
-    tree(x,-85.46,5.8);
-    for(const s of [-1,1])line(v(x,.05+1.53,-85.46),v(x+s*.72,.09,-85.46+s*.32),.038,0x61503b);
-    box(x,.45,-84.12,2.15,.091,.551,0x694231);
-    for(const s of [-1,1])box(x+s*1.025,.257,-84.12,.087,.437,.551,0x454848);
-    block(x,-84.12,2.15,.55);
-  }
-  // A canopy and parked bicycles against the courtyard wall.
-  box(121.8,2.616,-91.271,32,.12,3.212,0x9fa7a7);
+  // The long shelter is between Chongxue and Chongwen (00:15), on the
+  // window side of Chongxue. The southern gallery stays open.
+  box(74,2.616,-107.55,32,.12,3.212,0xb5c1c2);
   for(let i=0;i<=8;i++){
-    const x=105.8+i*4;
-    cyl(x,1.36,-92.33,.046,2.54,silver);
-    line(v(x,1.9,-92.33),v(x,2.59,-90.26),.04,silver);
+    const x=58+i*4;
+    cyl(x,1.36,-106.32,.046,2.54,silver);
+    line(v(x,1.9,-106.32),v(x,2.59,-108.82),.04,silver);
   }
   const tire=new T.TorusGeometry(.296,.021,6,22),rubber=new T.MeshLambertMaterial();
   for(let i=0;i<20;i++){
-    const x=107.04+i*1.54,z=-91.3+.29*Math.sin(i),steel=[0x325660,0x6d4949,0x495565][i%3];
+    const x=59.04+i*1.54,z=-107.58+.29*Math.sin(i),steel=[0x325660,0x6d4949,0x495565][i%3];
     for(const s of [-1,1]){
       k.push(tire,rubber,x,.396,z+.549*s,1,1,1,0x252629,PI/2);
       line(v(x,.396,z+.549*s),v(x,.386,z),.028,steel);
@@ -292,5 +286,5 @@ export function courtyard(k,tree,walk,grass){
     box(x,1,z+.275,.513,.052,.045,0x393735);
     box(x,.836,z-.3,.166,.09,.25,0x3d3831);
   }
-  block(121.8,-91.33,32,2.28);
+  block(74,-107.55,32,2.88,2.7);
 }

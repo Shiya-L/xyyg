@@ -172,12 +172,23 @@ function shaded(geometry) {
   return geometry;
 }
 
-export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=[]) {
+export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=[],seatRooms=[]) {
   const scale=depth/11.5, base=special?0xfffcf3:wallBase, edge=special?0xe6dbca:trim;
   const arrange=add=>seats(add,special);
   const group = new T.Group();
   group.scale.z=scale; if(special) group.rotation.y=PI; group.name = special?'崇学楼一楼 · 高三（19）班':'教室 · 示意'; group.position.set(special?X+12:X,.14,Z); scene.add(group);
   const k = kit(group), rand = seeded();
+  const worldX=x=>X+(special?12-x:x), worldZ=z=>Z+(special?-z:z)*scale;
+  const seatY=.14, room={x0:X+.15,x1:X+11.85,z0:Z-depth*.48,z1:Z+depth*.48,seats:[],occluders:[]};
+  seatRooms.push(room);
+  const bounds=(x,z,w,d,h)=>new T.Box3(v(worldX(x)-w/2,seatY,worldZ(z)-d*scale/2),
+    v(worldX(x)+w/2,seatY+h,worldZ(z)+d*scale/2));
+  const addSeat=(x,z,h,w,d,back=h)=>room.seats.push({
+    id:(special?'19':'red')+'-'+(room.seats.length+1),
+    x:worldX(x),z:worldZ(z),top:seatY+h,yaw:special?-PI/2:PI/2,
+    hit:bounds(x,z,w+.09,d+.08,back+.075)
+  });
+  const blockSight=(x,z,w,d,h)=>room.occluders.push(bounds(x,z,w,d,h));
   const obstacle = (x,z,w,d) => block(X+(special?12-x:x), Z+(special?-z:z)*scale, w, d*scale);
   const walkSurface = (x,z,w,d,h) => walkSurfaces.push([X+12-x,Z-z*scale,w,d*scale,.14+h]);
   if(special)walkSurface(6,0,11.63,11.05,.002);
@@ -258,21 +269,23 @@ export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=
   for (const center of [1.45,10.55]) {
     windowBay(center-.825,center+.825,-1,true);
     box(center,2.43,-5.638,1.78,.092,.208,special?0xe88b2b:0x744934);
+    // Reflect the open leaves about the jamb, never the classroom or seats.
+    const leaf=z=>special?-11.302-z:z;
     for (const dir of [-1,1]) {
       const x=center+dir*.86;
       plank(x,1.214,-5.651,.092,2.428,.21,special?0xff9833:0x9d6642);
-      plank(x,.62,-5.172,.065,1.18,.79,special?0xffa337:0xb77d4c);
-      plank(x-dir*.036,.6,-5.172,.019,.96,.61,special?0xf49532:0xc48d57);
-      for (const z of [-5.502,-4.842]) plank(x,1.795,z,.066,1.17,.133,special?0xffa337:0xb77d4c);
-      plank(x,2.289,-5.172,.068,.18,.79,special?0xffa337:0xb77d4c);
-      k.panel(x,1.705,-5.172,.53,.99,PI/2,glass);
-      box(x-dir*.063,1.05,-4.9,.081,.2,.054,0x8b713e);
-      box(x-dir*.115,1.075,-4.965,.04,.032,.148,0xe4bf7f);
-      obstacle(x,-5.17,.083,.8);
+      plank(x,.62,leaf(-5.172),.065,1.18,.79,special?0xffa337:0xb77d4c);
+      plank(x-dir*.036,.6,leaf(-5.172),.019,.96,.61,special?0xf49532:0xc48d57);
+      for (const z of [-5.502,-4.842]) plank(x,1.795,leaf(z),.066,1.17,.133,special?0xffa337:0xb77d4c);
+      plank(x,2.289,leaf(-5.172),.068,.18,.79,special?0xffa337:0xb77d4c);
+      k.panel(x,1.705,leaf(-5.172),.53,.99,PI/2,glass);
+      box(x-dir*.063,1.05,leaf(-4.9),.081,.2,.054,0x8b713e);
+      box(x-dir*.115,1.075,leaf(-4.965),.04,.032,.148,0xe4bf7f);
+      obstacle(x,leaf(-5.17),.083,.8);
     }
   }
 
-  if(special) furnish19({k,box,plank,cyl,print,obstacle,walkSurface,arrange,rand,text,matte,shaded,wood});
+  if(special) furnish19({k,box,plank,cyl,print,obstacle,walkSurface,arrange,rand,text,matte,shaded,wood,addSeat,blockSight});
   else {
   // Front wall, sliding blackboard, chalk shelf and teacher's desk.
   box(.26,1.82,0,.115,1.69,6.43,0x506765);
@@ -338,6 +351,8 @@ export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=
     plank(seat+.167,.875,z,.034,.051,.407,0xd29456);
     for (const offset of [-.158,.158]) plank(seat+.167,.846,z+offset,.034,.045,.082,0xd29456);
     obstacle(x+.272,z,1.052,.706);
+    addSeat(seat,z,.4675,.4,.42,.9);
+    blockSight(x,z,.493,.711,.79);
     let y=.7925;
     const n=Math.floor(rand()*5);
     for (let i=0;i<n;i++){

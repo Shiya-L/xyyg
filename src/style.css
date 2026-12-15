@@ -147,3 +147,24 @@ dialog p{font-size:13px;color:#516461;line-height:1.85}
 .room-codebox strong{display:block;font:700 28px/1.25 ui-monospace,Consolas,monospace;letter-spacing:.12em}
 #room-players{padding-left:19px;margin:12px 0;font-size:14px}
 #room-message{margin-top:14px;min-height:2em}
+
+/* Room chat: compact, unobtrusive on desktop and usable by touch. */
+#chat-toggle[hidden],#chat-feed[hidden]{display:none}
+#chat-feed{position:fixed;left:var(--edge);bottom:132px;width:min(460px,calc(100vw - 2 * var(--edge)));z-index:7;list-style:none;padding:0;margin:0;pointer-events:none;font:500 14px/1.5 system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000}
+#chat-feed li{background:#111b20de;width:fit-content;max-width:100%;margin:3px 0 0;padding:3px 8px;border-radius:4px;overflow-wrap:anywhere;unicode-bidi:plaintext}
+#chat-feed li b{color:#b9f5be;font-weight:700}
+#chat-feed .chat-notice{color:#ffe0a0}
+#chat-dialog{position:fixed;inset:auto auto max(12px,env(safe-area-inset-bottom)) var(--edge);margin:0;width:min(560px,calc(100vw - 2 * var(--edge)));max-width:none;max-height:none;padding:7px;border-radius:8px;background:#101b22f2;color:#fff;border:1px solid #ffffff60}
+#chat-dialog::backdrop{background:transparent;backdrop-filter:none}
+#chat-form{display:flex;align-items:center;gap:6px;margin:0}
+#chat-input{flex:1;min-width:0;border:0;border-radius:4px;background:#ffffff12;color:#fff;padding:9px;font:inherit;font-size:16px}
+#chat-input::placeholder{color:#c6d1d4}
+#chat-input:focus{outline:2px solid #b9f5be;outline-offset:-2px}
+#chat-form button{min-height:37px;padding:0 9px;border-radius:4px;background:#ffffff16;color:#fff;white-space:nowrap}
+.chat-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.chat-open #chat-feed{bottom:66px}
+@media(max-width:700px){#chat-toggle{padding-inline:10px}#chat-feed{bottom:184px;font-size:13px}.chat-open #chat-feed{bottom:66px}}
+
+.seat-aim #crosshair{display:block}
+#seat-prompt{position:fixed;left:50%;top:calc(50% + 21px);transform:translateX(-50%);z-index:6;padding:4px 10px;border-radius:5px;background:#10232bd9;color:#fff;white-space:nowrap;font-size:13px;pointer-events:none}
+#seat[aria-disabled="true"]{opacity:.75}

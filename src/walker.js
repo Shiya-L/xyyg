@@ -45,9 +45,9 @@ export function makeWalker(scene){
       tex(0,7,8,1,'#a56e50');
     }else{
       base(pants,.009);
-      tex(0,6,8,2,shoe);tex(0,7,8,1,'#3a4351');
-      if(face===5){tex(1,2,1,3,'#515db5');tex(1,6,4,1,'#677080');}
-      if(face===3)base('#353d4b',.007);
+      if(kind!=='thigh'){tex(0,6,8,2,shoe);tex(0,7,8,1,'#3a4351');}
+      if(face===5){tex(1,2,1,3,'#515db5');if(kind!=='thigh')tex(1,6,4,1,'#677080');}
+      if(face===3&&kind!=='thigh')base('#353d4b',.007);
     }
     const t=new T.CanvasTexture(cn);t.colorSpace=T.SRGBColorSpace;
     t.magFilter=T.NearestFilter;t.minFilter=T.NearestMipmapNearestFilter;
@@ -62,15 +62,28 @@ export function makeWalker(scene){
   function joint(x,y,z){const g=new T.Group();g.position.set(x,y,z);root.add(g);return g;}
   piece('head',root,0,1.436,0,.422,.422,.422);
   piece('body',root,0,.931,0,.422,.61,.219);
-  const arms=[],legs=[];
+  const arms=[],legs=[],standingLegs=[],sittingLegs=[];
   for(const sign of [-1,1]){
     const arm=joint(sign*.324,1.218,0),leg=joint(sign*.107,.628,0);
     piece('arm',arm,0,-.287,0,.213,.61,.220);
-    piece('leg',leg,0,-.311,0,.205,.621,.220);
-    arms.push(arm);legs.push(leg);
+    standingLegs.push(piece('leg',leg,0,-.311,0,.205,.621,.220));
+    const bent=new T.Group();leg.add(bent);
+    piece('thigh',bent,0,-.150,0,.205,.304,.220);
+    const shin=new T.Group();shin.position.set(0,-.299,0);shin.rotation.x=Math.PI/2;bent.add(shin);
+    piece('leg',shin,0,-.150,0,.205,.315,.220);bent.visible=false;
+    sittingLegs.push(bent);arms.push(arm);legs.push(leg);
   }
-  return {root,dispose(){root.removeFromParent();root.traverse(part=>part.geometry?.dispose())},pose(phase,gain,jump=-1){
-    root.rotation.x=0;
+  function bend(sitting){
+    for(let i=0;i<2;i++){standingLegs[i].visible=!sitting;sittingLegs[i].visible=sitting}
+  }
+  return {root,sitPose(){
+    bend(true);root.rotation.x=0;
+    for(let i=0;i<2;i++){
+      arms[i].rotation.set(-.35,0,0);
+      legs[i].rotation.set(-Math.PI/2,0,0);
+    }
+  },dispose(){root.removeFromParent();root.traverse(part=>part.geometry?.dispose())},pose(phase,gain,jump=-1){
+    bend(false);root.rotation.x=0;
     const swing=Math.sin(phase)*gain*1.20;
     const air=jump>=0?Math.sin(Math.PI*jump):0;
     for(let i=0;i<2;i++){
@@ -80,7 +93,7 @@ export function makeWalker(scene){
     }
   },flyPose(phase,motion){
     const {lean,arms:armPitch,legs:legPitch}=creativeFlightPose(phase,motion);
-    root.rotation.x=lean;
+    bend(false);root.rotation.x=lean;
     for(let i=0;i<2;i++){
       const side=i===0?-1:1;
       arms[i].rotation.set(armPitch[i],0,side*(.05+.07*motion));

@@ -1,6 +1,8 @@
 import * as T from 'three';
 import {PI, v, canvasMap, rand} from './kit.js';
 import {buildClassroom} from './classroom.js';
+import {teachingFacades} from './teaching-court.js';
+import {scienceGallery} from './science-gallery.js';
 
 const porcelain=0xf3f5f4,cement=0xb8b6ae, red=0xcf6449, white=0xfbfaf2;
 const H=3.88;
@@ -40,7 +42,7 @@ function glass(kind,variant){
   return new T.MeshLambertMaterial({map});
 }
 
-export function buildings(k,garden){
+export function buildings(k,garden,seatRooms,trees){
   const {scene,box,slab,panel,mark,block,cyl,orb,line,shadow,label}=k;
   const windows=Array.from({length:6},(_,i)=>glass('class',i)),blue=glass('blue',1);
   const windowAt=(x,y,z,w,h,a=0,lit=true)=>{
@@ -57,10 +59,12 @@ export function buildings(k,garden){
     }
     for(let i=0;i<w;i++){c.fillStyle='#67adaa';c.fillRect(i,h-18+13*Math.sin(i/32),1,32)}
   })});
-  // A local x-axis follows the length of a wing. The north gallery is recessed
-  // behind a line of columns so its ground level can be traversed on foot.
+  const teaching=teachingFacades(k,H,poster);
+  // Local x follows the wing. The two wings beside the southern court
+  // have their galleries on +Z and share a separate facade layout.
   function wing(x,z,len,d,floors,style='ivory',name='',rot=0){
     const redWall=style==='red'||style==='room', special=name==='崇学楼',classroom=style==='room'||special;
+    const southGallery=special||name==='崇礼楼';
     // The west end faces the square. Allow three metres for the stair bay.
     const start=special?x-len/2+3+12:-80;
     const paint=redWall?red:style==='tan'?0xe2bc79:porcelain;
@@ -70,7 +74,7 @@ export function buildings(k,garden){
     const B=(u,y,t,w,h,d,c,cast=true)=>box(X(u,t),y,Z(u,t),w,h,d,c,rot,cast);
     const lock=(u,t,w,l)=>block(X(u,t),Z(u,t),Math.abs(a*w)+Math.abs(b*l),Math.abs(a*l)+Math.abs(b*w));
     const gallery=style!=='office' && style!=='tan';
-    const half=d/2, rear=-half-(gallery?2.4:0),m=(half+rear)*.5, depth=half-rear;
+    const half=d/2, rear=-half-(gallery?2.4:0),m=(half+rear)*.5*(southGallery?-1:1), depth=half-rear;
     mark(X(0,m),Z(0,m),Math.abs(len*a)+Math.abs(depth*b),Math.abs(len*b)+Math.abs(depth*a),redWall?'red':'building');
     shadow(x,z,Math.abs(a)*len*1.35+Math.abs(b)*d*2.2,Math.abs(a)*d*2.2+Math.abs(b)*len*1.35);
     if(classroom){
@@ -78,27 +82,18 @@ export function buildings(k,garden){
         B((l+r)/2-x,H/2,0,r-l,H,d,paint);lock((l+r)/2-x,0,r-l,d);
       }
       B(0,(h+H)/2,0,len,h-H,d,paint);
-      buildClassroom(scene,block,start,z,d,special,k.walkSurfaces);
-      if(special){
-        for(const dx of [-12,0]) for(const offset of [1.45,10.55]){
-          const xx=start+dx+offset;
-          if(dx){
-            box(xx,1.39,z-6.05,1.64,2.5,.16,0x9c5e35);
-            for(const sign of [-1,1])box(xx+sign*.4,1.88,z-6.14,.61,.97,.04,0x40515a);
-          }
-          const plate=dx?'第一教室':'高三（19）班';
-          const side=dx?-1:1;
-          box(xx,2.995,z+side*6.085,1.59,.47,.11,0xc5c7b8);
-          label(xx,3,z+side*6.15,1.52,.39,dx?PI:0,plate,'#fffbea',dx?'#386558':'#952e20',false,true);
-        }
-      }
+      buildClassroom(scene,block,start,z,d,special,k.walkSurfaces,seatRooms);
     }else {B(0,h/2,0,len,h,d,paint);lock(0,0,len,d)}
     B(0,classroom ? .079 : .115,m,len+.3,.12,depth+.36,cement);
     for(const s of [-1,1]){
       B(s*(len/2-.18),h+.45,m,.36,.94,depth,paint);
-      B(0,h+.45,s===1?half-.16:rear+.16,len,.94,.32,paint);
+      B(0,h+.45,m+s*(depth/2-.16),len,.94,.32,paint);
     }
     B(0,h+.04,m,len-.38,.12,depth-.42,roof,false);
+    if(southGallery){
+      teaching.wing(z,name,floors,start);
+      return;
+    }
     const n=Math.round(len/4.65), gap=len/n;
     if(redWall){
       // Low gray masonry plinth below the terracotta. Keep the classroom opening clear.
@@ -142,7 +137,6 @@ export function buildings(k,garden){
         if(!j&&classroom&&X(u,0)>start-gap*.42&&X(u,0)<start+12+gap*.42)continue;
         for(const s of [-1,1]){
           const t=s*(half+.026), door=(s<0&&i%3===1)||(j===0&&i%7===3);
-          if(!j&&special&&s<0&&X(u,0)<start)continue;
           const W=door?1.62:gap*.74;
           if(door&&gallery&&s<0&&!redWall){
             B(u,y+1.36,t,W,2.72,.12,0x995f3d);
@@ -187,7 +181,6 @@ export function buildings(k,garden){
               for(let t=1;t<22;t++)B(u+gap*(t/22-.5),y+.71,rear+.23,.032,.84,.035,0x788485,false);
             }
           }
-          if(j===3 && special)label(x-18,y+3.18,z-half-.13,9,.66,PI,'勤学善思　笃志力行','#fff1df','#b32225');
         }else if(redWall){
           for(let i=0;i<n;i++){
             const u=(i+.5)*gap-len/2;
@@ -203,7 +196,7 @@ export function buildings(k,garden){
       for(let s of [-1,1]){
         B(s*len*.5,y+.06,m,.13,.2,depth,redWall?0xf3dbbe:0xded5cf,false);
         const mu=half*.16;
-        windowAt(X(s*(len/2+.09),mu),y+2.2,Z(s*(len/2+.09),mu),.92,1.12,rot+s*PI/2);
+        if(style!=='science'||s<0)windowAt(X(s*(len/2+.09),mu),y+2.2,Z(s*(len/2+.09),mu),.92,1.12,rot+s*PI/2);
         if(gallery){
           B(s*(len*.5-.24),y+1.94,rear+.18,.48,H,.48,paint);
           if(j>0)B(s*(len*.5-.05),y+1,rear+1.2,.13,.12,2.5,0x454c55);
@@ -220,20 +213,6 @@ export function buildings(k,garden){
         }
       }
     }
-    if(special){
-      const px=71.52,pz=z-6.15;
-      box(px,1.29,pz,.79,1.00,.12,0xa7aca9,0,false);
-      box(px,1.29,pz-.068,.714,.922,.025,0xf1f1e8,0,false);
-      label(px,1.53,pz-.085,.647,.194,PI,'消火栓','#c22b26','',false);
-      box(px+.28,1.22,pz-.089,.035,.147,.035,0x6a7271,0,false);
-      box(px,1.097,pz-.085,.495,.19,.022,0xb43432,0,false);
-      for(let i=0;i<n;i++)if(i%2===1){
-        const u=i*gap-len/2;
-        B(u,.56,rear+.25,.606,1.12,.57,0xe3e5df,false);
-        B(u,.075,rear+.25,.625,.15,.587,0x3d4745,false);
-        for(let j=1;j<4;j++)B(u,j*.255,rear-.041,.60,.011,.012,0xc7ccca,false);
-      }
-    }
     // Match the photographed galleries without assigning numbered signs to uncertain footprints.
     if(gallery&&(redWall||name.startsWith('崇'))){
       const ceiling=H-.21;
@@ -247,10 +226,8 @@ export function buildings(k,garden){
         }
         if(i%2===1){
           B(u,ceiling-.12,rear+2.08,.048,.28,.05,0x484c4c,false);
-          if(!special){
-            B(u-gap*.5,.59,rear+.25,.617,1.10,.578,0xe6e6df,false);
-            B(u-gap*.5,.22,rear+.25,.626,.105,.594,0x343735,false);
-          }
+          B(u-gap*.5,.59,rear+.25,.617,1.10,.578,0xe6e6df,false);
+          B(u-gap*.5,.22,rear+.25,.626,.105,.594,0x343735,false);
         }
       }
       B(0,ceiling-.23,rear+2.08,len-.52,.075,.17,0x444748,false);
@@ -262,7 +239,7 @@ export function buildings(k,garden){
           B(0,y+1.13,rear+.17,len-.52,.039,.063,0xc4cac8,false);
         }
       }
-      if(special||style==='red'&&rot===0){
+      if(style==='red'&&rot===0){
         const u=-len/2+2;
         const t=-half-.095;
         B(u,1.48,t,.34,.39,.14,0x858682,false);
@@ -270,10 +247,6 @@ export function buildings(k,garden){
         B(u,1.57,t-.091,.209,.03,.017,0x424442,false);
         label(X(u,t-.10),1.485,Z(u,t-.10),.247,.06,rot+PI,'意见箱','#b5342a','',false);
       }
-    }
-    if(special)for(const xx of [65.5,68.8]){
-      box(xx,2,z-6,2.85,2,.14,0xc3bcb0);
-      windowAt(xx,2,z-6.1,2.72,1.9,PI);
     }
     if(name){
       const sign=-len/2-.15;
@@ -417,10 +390,9 @@ export function buildings(k,garden){
     line(v(x,.63,-63.05),v(x,.791,-64.4),.021,0xaebbb8);
   }
   box(-61.18,1.005,-64.52,.31,.035,.29,0x294a35,0,false);
-  wing(-96,-143,84,12,5);
-  wing(-96,-184,84,12,5);
-  wing(-62,-164.6,29,6.2,4,'ivory','',-PI/2);
-  label(-57.93,15.72,-164.6,26,1.24,PI/2,'态度决定高度　细节决定成败');
+  wing(-96,-143,84,12,5,'science');
+  wing(-96,-184,84,12,5,'science');
+  scienceGallery(k,garden,trees,H);
   wing(-96,-226,84,14,5,'office');
   const glazed=new T.MeshLambertMaterial({map:canvasMap(384,180,(c,w,h)=>{
     const gradient=c.createLinearGradient(0,0,0,h);gradient.addColorStop(0,'#294d93');gradient.addColorStop(1,'#2258a1');
@@ -461,9 +433,9 @@ export function buildings(k,garden){
   box(-96,3.34,-216.86,7,.23,2.56,cement);
 
   // East wings are ordered from south to north along the plaza.
-  [-58,-99,-143,-184,-225].forEach((z,i)=>wing(109,z,104,12,i<2?6:5,'ivory',['崇礼楼','崇学楼','崇文楼','崇雅楼',''][i]));
+  [-58,-99,-143,-184,-225].forEach((z,i)=>wing(109,z,104,12,5,'ivory',['崇礼楼','崇学楼','崇文楼','崇雅楼',''][i]));
   for(let z of [-79,-164,-205]){
-    wing(155,z,29,11,z===-79?6:5,'ivory','',-PI/2);
+    wing(155,z,29,11,5,'ivory','',-PI/2);
     if(z<-100)wing(70,z,29,5.4,4,'ivory','',PI/2);
   }
   label(66.99,15.77,-164,25,1.2,-PI/2,'态度决定高度　细节决定成败');
@@ -502,8 +474,11 @@ export function buildings(k,garden){
     box(x-21,16.16,z+6,12,3,21,0xd86139);
   }
   for(let z of [-65,-168,-286,-386])wing(292,z,67,16,3,'office','',PI/2);
-  return night=>windows.forEach((m,i)=>{
-    m.emissive.setHex(night?(i>=2?0xfada9e:0x0a1017):0x000000);
-    m.emissiveIntensity=i===5?.65:.9;
-  });
+  return night=>{
+    teaching.night(night);
+    windows.forEach((m,i)=>{
+      m.emissive.setHex(night?(i>=2?0xfada9e:0x0a1017):0x000000);
+      m.emissiveIntensity=i===5?.65:.9;
+    });
+  };
 }

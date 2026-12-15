@@ -15,17 +15,58 @@ function nametag(scene,name){
   return {tag,dispose(){tag.removeFromParent();mat.dispose();tex.dispose()}};
 }
 
-export function createMultiplayer({scene,dirty,prepare,onJoined}){
+export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onChatClosed}){
   const dialog=$('#room-dialog'),trigger=$('#room-toggle'),name=$('#room-name'),code=$('#room-code');
   const create=$('#room-create'),join=$('#room-join'),leave=$('#room-leave'),copy=$('#room-copy');
   const controls=$('#room-controls'),active=$('#room-active'),status=$('#room-message'),badge=$('#room-badge'),form=$('#room-form');
   const localOnly=!['http:','https:'].includes(location.protocol);
   const invite=new URLSearchParams(location.search).get('room')??'';
   const peers=new Map();
+  const chatToggle=$('#chat-toggle'),chat=$('#chat-dialog'),chatForm=$('#chat-form');
+  const chatInput=$('#chat-input'),feed=$('#chat-feed');
+  let chatTimer,chatRecent=false,composing=false;
+  function updateFeed(){feed.hidden=!room||(!chat.open&&!chatRecent)||!feed.childElementCount}
+  function showLine(name,text){
+    if(typeof text!=='string'||!text)return;
+    const line=document.createElement('li');
+    if(name){
+      const author=document.createElement('b');
+      author.textContent=name+'：';line.append(author);
+    }else line.className='chat-notice';
+    line.append(document.createTextNode(text));feed.append(line);
+    if(feed.childElementCount>8)feed.firstElementChild.remove();
+    chatRecent=true;clearTimeout(chatTimer);
+    chatTimer=setTimeout(()=>{chatRecent=false;updateFeed()},10500);
+    updateFeed();
+  }
+  function openChat(){
+    if(!room||socket?.readyState!==WebSocket.OPEN||!canOpenChat())return false;
+    prepare();chatInput.value='';composing=false;chat.showModal();
+    document.body.classList.add('chat-open');updateFeed();
+    chatInput.focus({preventScroll:true});return true;
+  }
+  chatToggle.addEventListener('click',openChat);
+  $('#chat-cancel').addEventListener('click',()=>chat.close());
+  chatInput.addEventListener('compositionstart',()=>{composing=true});
+  chatInput.addEventListener('compositionend',()=>{composing=false});
+  chat.addEventListener('cancel',e=>{if(composing)e.preventDefault()});
+  chat.addEventListener('close',()=>{
+    if(chat.open)return;
+    composing=false;chatInput.value='';document.body.classList.remove('chat-open');
+    updateFeed();if(room)onChatClosed();
+  });
+  chatForm.addEventListener('submit',e=>{
+    e.preventDefault();
+    if(composing||!room||socket?.readyState!==WebSocket.OPEN)return;
+    const text=chatInput.value.trim();
+    if(text)socket.send(JSON.stringify({type:'chat',text}));
+    chat.close();
+  });
   let socket=null, room='',lastSent=0,lastTime=0,lastBody='';
   code.value=invite.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
   const update=()=>{
     const connected=!!room,waiting=!!socket&&!connected;
+    chatToggle.hidden=!connected;
     controls.hidden=connected;active.hidden=!connected;
     create.disabled=join.disabled=waiting||localOnly;
     name.disabled=code.disabled=waiting||localOnly;
@@ -46,6 +87,8 @@ export function createMultiplayer({scene,dirty,prepare,onJoined}){
   function stop(message){
     const old=socket;socket=null;room='';lastSent=lastTime=0;lastBody='';
     if(old&&old.readyState<WebSocket.CLOSING)old.close();
+    if(chat.open)chat.close();
+    clearTimeout(chatTimer);chatRecent=false;feed.replaceChildren();updateFeed();
     clearPeers();notice(message);update();
   }
   function remember(p){
@@ -55,9 +98,9 @@ export function createMultiplayer({scene,dirty,prepare,onJoined}){
   }
   function sync(id,state){
     const p=peers.get(id);
-    if(!p||!Array.isArray(state)||state.length!==9)return;
+    if(!p||!Array.isArray(state)||![9,10].includes(state.length))return;
     p.target=state;
-    if(!p.current||Math.hypot(p.current[0]-state[0],p.current[2]-state[2])>15||p.current[8]!==state[8]){p.current=state.slice();p.snap=true;}
+    if(!p.current||Math.hypot(p.current[0]-state[0],p.current[2]-state[2])>15||p.current[8]!==state[8]||p.current[9]!==state[9]){p.current=state.slice();p.snap=true;}
     dirty();
   }
   function enter(type){
@@ -82,6 +125,8 @@ export function createMultiplayer({scene,dirty,prepare,onJoined}){
         update();dialog.close();
       }else if(p.type==='peer'){remember(p);update()}
       else if(p.type==='pose')sync(p.id,p.state);
+      else if(room&&p.type==='chat'&&typeof p.name==='string')showLine(p.name,p.text);
+      else if(room&&p.type==='chat-notice')showLine('',p.text);
       else if(p.type==='left'){remove(p.id);update()}
     });
     conn.addEventListener('close',()=>{if(conn===socket)stop(room?'联机已断开，可重新加入。':'连不上联机服务。请确认正在用 npm start 打开的网页。')});
@@ -104,6 +149,7 @@ export function createMultiplayer({scene,dirty,prepare,onJoined}){
   addEventListener('pagehide',()=>stop(''));
   update();
   return {
+    openChat,
     tick(now,dt,state){
       if(!room||socket?.readyState!==WebSocket.OPEN)return false;
       if(now-lastTime>=66){
@@ -127,12 +173,12 @@ export function createMultiplayer({scene,dirty,prepare,onJoined}){
           if(Math.abs(delta)>.001){a[k]+=(k===6&&Math.sign(a[k])!==Math.sign(b[k]))?delta:delta*easing;moved=true}
           else a[k]=b[k];
         }
-        if(a[7]!==b[7])moved=true;
-        a[7]=b[7];a[8]=b[8];
+        if(a[7]!==b[7]||a[9]!==b[9])moved=true;
+        a[7]=b[7];a[8]=b[8];a[9]=b[9];
         if(moved){
           root.position.set(a[0],a[1],a[2]);root.rotation.y=a[3];
-          if(a[7])p.actor.flyPose(a[4],a[5]);else p.actor.pose(a[4],a[5],a[6]);
-          p.label.tag.position.set(a[0],a[1]+2.04,a[2]);redraw=true;
+          if(a[9])p.actor.sitPose();else if(a[7])p.actor.flyPose(a[4],a[5]);else p.actor.pose(a[4],a[5],a[6]);
+          p.label.tag.position.set(a[0],a[1]+(a[9]?1.79:2.04),a[2]);redraw=true;
         }
       }
       return redraw;

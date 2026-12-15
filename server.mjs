@@ -10,12 +10,17 @@ function safeName(value){
   if(typeof value!=='string')return '';
   return [...value.replace(/[\p{C}\p{Zl}\p{Zp}]/gu,'').trim()].slice(0,16).join('');
 }
+function chatText(value){
+  if(typeof value!=='string')return '';
+  return value.replace(/[\p{Cc}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu,' ').trim().slice(0,160).replace(/[\uD800-\uDBFF]$/u,'');
+}
 function pose(value){
-  if(!Array.isArray(value)||value.length!==9||!value.every(Number.isFinite))return null;
-  const [x,y,z,yaw,phase,motion,jump,fly,visible]=value;
+  if(!Array.isArray(value)||![9,10].includes(value.length)||!value.every(Number.isFinite))return null;
+  const [x,y,z,yaw,phase,motion,jump,fly,visible,sitting=0]=value;
   if(x<-280||x>305||y<-.1||y>92||z<-445||z>25||Math.abs(yaw)>Math.PI+.001||
      phase<0||phase>2*Math.PI+.001||motion<0||motion>1||jump< -1||jump>1||
-     ![0,1].includes(fly)||![0,1].includes(visible))return null;
+     ![0,1].includes(fly)||![0,1].includes(visible)||![0,1].includes(sitting)||
+     (sitting&&(!visible||fly||jump!==-1)))return null;
   return value;
 }
 
@@ -67,7 +72,7 @@ export function createCampusServer({asset=new URL('./index.html',import.meta.url
     socket.alive=true;
     socket.on('pong',()=>{socket.alive=true});
     const idle=setTimeout(()=>{if(!socket.player)socket.close(1000,'Join timeout')},15000);idle.unref();
-    let windowTime=0,count=0;
+    let windowTime=0,count=0,lastChat=-Infinity;
     socket.on('message',(data,binary)=>{
       if(binary)return;
       const now=Date.now();
@@ -92,6 +97,12 @@ export function createCampusServer({asset=new URL('./index.html',import.meta.url
         room.clients.add(socket);
         send(socket,{type:'joined',code:room.code,peers,slot:n});
         fan(room,{type:'peer',id:socket.player.id,name},socket);
+      }else if(message.type==='chat'&&socket.player){
+        const text=chatText(message.text);if(!text)return;
+        if(now-lastChat<650){send(socket,{type:'chat-notice',text:'发得太快了，请稍等一下。'});return}
+        lastChat=now;
+        const {room:code,name}=socket.player, room=rooms.get(code);
+        if(room)fan(room,{type:'chat',name,text});
       }else if(message.type==='pose'&&socket.player){
         const state=pose(message.state);if(!state)return;
         const me=socket.player;me.state=state;

@@ -58,14 +58,25 @@ try{
   const state=[-1,4.42,-94,.25,3,.4,-1,1,1];
   b.send({type:'pose',state});
   assert.deepEqual(await a.wait('pose'),{type:'pose',id:bPeer.id,state});
+  const seated=[77.22,-.01,-98.82,-Math.PI/2,0,0,-1,0,1,1];
+  b.send({type:'pose',state:seated});
+  assert.deepEqual(await a.wait('pose'),{type:'pose',id:bPeer.id,state:seated},'seated player stays visible');
+  b.send({type:'pose',state});
+  assert.deepEqual(await a.wait('pose'),{type:'pose',id:bPeer.id,state},'standing clears the seated flag');
+  b.send({type:'chat',name:'伪造昵称',text:'  你好 世界！ <b>字面文本</b>  '});
+  const line={type:'chat',name:'乙',text:'你好 世界！ <b>字面文本</b>'};
+  assert.deepEqual(await a.wait('chat'),line);
+  assert.deepEqual(await b.wait('chat'),line,'sender sees its own message');
+  b.send({type:'chat',text:'too soon'});
+  assert.match((await b.wait('chat-notice')).text,/太快/);
   b.socket.close();
   assert.equal((await a.wait('left')).id,bPeer.id);
-  assert.equal(c.messages.some(m=>['pose','peer','left'].includes(m.type)),false,'must isolate rooms');
+  assert.equal(c.messages.some(m=>['pose','peer','left','chat'].includes(m.type)),false,'must isolate rooms');
   a.socket.close();await once(a.socket,'close');
   c.socket.close();await once(c.socket,'close');
   const d=await open();d.send({type:'join',name:'丁',code:first.code});
   assert.match((await d.wait('error')).message,/找不到/);
-  console.log('Multiplayer: serves offline entry, creates and joins rooms, relays movement, isolates rooms, removes players, and clears empty rooms.');
+  console.log('Multiplayer: serves offline entry, creates and joins rooms, relays movement and chat, rate-limits chat, isolates rooms, removes players, and clears empty rooms.');
 }finally{
   for(const socket of sockets)if(socket.readyState!==WebSocket.CLOSED)socket.terminate();
   await app.close();

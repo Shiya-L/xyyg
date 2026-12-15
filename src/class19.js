@@ -48,7 +48,7 @@ function teachingArea(box,plank,obstacle,walkSurface){
 
 // Local +X points from the board toward the back of the room. The corridor
 // is on the viewer's right when seated. No faces, names or exam slips.
-export function furnish19({k,box,plank,cyl,print,obstacle,walkSurface,arrange,rand,text,matte,shaded,wood}){
+export function furnish19({k,box,plank,cyl,print,obstacle,walkSurface,arrange,rand,text,matte,shaded,wood,addSeat,blockSight}){
   const side=PI/2, aluminum=0xcac6b7, blue=0x3466ba;
   const wallPrint=(x,y,z,w,h,res,draw)=>print(x,y,z,w,h,side,res,Math.round(res*h/w),draw);
   const trim=0x9d8b71;
@@ -134,6 +134,7 @@ export function furnish19({k,box,plank,cyl,print,obstacle,walkSurface,arrange,ra
       box(x+s*.153,h-.108,z,.025,.026,.31,steel);
     }
     plank(x,h,z,.368,.035,.373,0xc88842);
+    addSeat(x,z,h+.0175,.368,.373);
   }
   stool(.61,2.84,.814,aluminum);obstacle(.61,2.84,.37,.38);
   stool(.645,-3.962,.467,0xa46538);obstacle(.645,-3.962,.38,.38);
@@ -158,6 +159,7 @@ export function furnish19({k,box,plank,cyl,print,obstacle,walkSurface,arrange,ra
       }
     }
     box(x,.197,z,.027,.04,.606,steel);
+    blockSight(x,z,.5,.71,.795);
     if(row<0){obstacle(x,z,.5,.71);return}
     const seat=x+.483+rand()*.058;
     stool(seat,z,.447,0x91633d);

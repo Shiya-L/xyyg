@@ -4,6 +4,7 @@ import {v,rand,canvasMap,PI,kit} from './kit.js';
 import {createGarden} from './garden.js';
 import {buildSports} from './sports.js';
 import {buildings} from './buildings.js';
+import {teachingCourt,courtyardTrees} from './teaching-court.js';
 import {fieldAccess,approachReserved} from './field-access.js';
 
 function groundMaterial(size,lines=0,grass=false){
@@ -39,7 +40,7 @@ function groundMaterial(size,lines=0,grass=false){
   return mat;
 }
 export function campus(scene){
-  const k=kit(scene),g=createGarden(scene);
+  const k=kit(scene),g=createGarden(scene),trees=courtyardTrees(k);
   const {box,cyl,orb,line,panel,slab,label,block,mark,shadow}=k;
   const pools=new T.MeshBasicMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,opacity:0,
     map:canvasMap(128,128,c=>{
@@ -57,6 +58,7 @@ export function campus(scene){
   const grass=(x,z,w,d,y=.034)=>slab(x,z,w,d,0x779751,y,0,turf);
   function tree(x,z,h=9,kind='broad',solid=true){
     if(approachReserved(x,z,1.3))return;
+    if(x===-51&&z< -133&&z> -192)return trees.plant(x,z,z,h*.73,false);
     g.tree(x,z,h,kind);
     if(solid)block(x,z,.47,.47);
     shadow(x,z,h*.99,h*.99);
@@ -124,7 +126,6 @@ export function campus(scene){
     slab(x,z,4.84,1.11,0x655644,.073);
     if(i%2===0)g.hedge(x,z,3.9,.82,.42);
   }
-  walk(109,-78,68,20,0xc28271);
   slab(0,-121,84,106,0xe9e7df,.081,0,tile);
   for(const side of [-1,1]){
     for(let j=0;j<37;j++){
@@ -257,7 +258,7 @@ export function campus(scene){
     const x=41+Math.sin(i*2.4)*rand()*99,z=-390+Math.cos(i*2.4)*rand()*37;
     tree(x,z,7+rand()*6);
   }
-  const setNight=buildings(k,g);
+  const seatRooms=[],setNight=buildings(k,g,seatRooms,trees);
   // White stone flag platform and a flag cut from a single curved cloth surface.
   const pole=-162;
   block(-96,-218.4,12,1.37);block(0,-192.4,11,1.55);
@@ -376,6 +377,7 @@ export function campus(scene){
     orb(x,7.24,z,.225,0xfff5d9,true);
   }
   courtyard(k,tree,walk,grass);
+  teachingCourt(k,grass,trees);
   sage(k);
   entrance(k);
   walk(0,-5,110,31,0xe2d8c6,.055);
@@ -480,7 +482,7 @@ export function campus(scene){
     for(const [px,pz,w,d,h] of k.walkSurfaces)if(Math.abs(px-x)<w/2&&Math.abs(pz-z)<d/2)floor=Math.max(floor,h);
     return floor;
   }
-  return {wave,walkHeight,night:on=>{setNight(on);pools.opacity=on ? .62 : 0},clear:(x,z)=>obstacleHeight(x,z)===0,obstacleHeight,plans:k.plans};
+  return {wave,walkHeight,seatRooms,night:on=>{setNight(on);pools.opacity=on ? .62 : 0},clear:(x,z)=>obstacleHeight(x,z)===0,obstacleHeight,plans:k.plans};
 }
 
 function town({box,panel}){

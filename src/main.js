@@ -5,6 +5,7 @@ import {makeWalker,cameraDistance,jumpHeight,JUMP_TIME} from './walker.js';
 import {lighting} from './light.js';
 import {createMouseLook, mousePitch} from './mouse-look.js';
 import {mainRoofHeight} from './main-roof.js';
+import {createSeatPicker,seatRoomAt,SEATED_HIP,SEATED_EYE} from './seating.js';
 import {createMultiplayer} from './multiplayer.js';
 import {spots,maps,indexText,icon,mapPosition} from './navigation.js';
 
@@ -73,7 +74,25 @@ function start(){
   light.change(0);
   const guide=$('#guide'),manual=$('#manual'),large=$('.largeMap canvas'),mini=$('#mini canvas');
   const drawMap=maps(world.plans,mini,large), pins=[];
-  let beforeSeat=null,seated=false,mapMoved=false,returnView='fly';
+  let beforeSeat=null,seated=null,mapMoved=false,returnView='fly';
+  const pickSeat=createSeatPicker(world.seatRooms),seatButton=$('#seat'),seatPrompt=$('#seat-prompt');
+  let seatInView=null;
+  function targetSeat(){
+    return ground()&&!seated&&!freeFly&&!landing&&jump<0&&!isDialog()
+      ?pickSeat(walker,world.walkHeight(walker.x,walker.z)+1.57):null;
+  }
+  function updateSeatUI(){
+    const here=ground()&&!freeFly&&!landing&&seatRoomAt(world.seatRooms,walker.x,walker.z);
+    seatInView=here?targetSeat():null;
+    seatButton.hidden=!here&&!seated;
+    seatButton.textContent=seated?'站起来':seatInView?'坐下':'瞄准座位';
+    seatButton.setAttribute('aria-disabled',String(!seated&&!seatInView));
+    seatPrompt.hidden=!seatInView;
+    if(seatInView)seatPrompt.textContent=compact?'点「坐下」':'F · 坐下';
+    canvas.dataset.seat=seated?.id??'';
+    canvas.dataset.aimSeat=seatInView?.id??'';
+    document.body.classList.toggle('seat-aim',!!here&&!seated);
+  }
   let mode='fly',index=0,showTags=true,time=0,tour=false,playingSince=0;
   let keys=new Set(),stickX=0,stickY=0,lastTime=performance.now(),flight=null;
   let dirty=true,ready=false,lastPaint=0;
@@ -143,7 +162,7 @@ function start(){
       prevMouse=[e.clientX,e.clientY];
     }
   });
-  const isDialog=()=>guide.open||manual.open||$('#room-dialog').open;
+  const isDialog=()=>guide.open||manual.open||$('#room-dialog').open||$('#chat-dialog').open;
   const map=(full=false)=>{
     let s=ground()?walker:orbit;
     drawMap(full,s.x,s.z,s.yaw,index);
@@ -164,11 +183,10 @@ function start(){
     $('#title').textContent=spots[index].name;
     $('#count').textContent=indexText(index);
     $('#total').textContent=String(spots.length).padStart(2,'0');
-    $('#seat').hidden=index!==10||freeFly||landing;
+    updateSeatUI();
     $('#walker-actions').hidden=!foot||seated;
     updateFlightUI();
     if(!foot||seated)jump=-1;
-    $('#seat').textContent=seated?'站起来':'坐下看看';
     if(!foot&&(mouseLocked()||hoverLook||lockPending))releaseLook();
     updateLookUI();
     $('#list').querySelectorAll('button').forEach((el,i)=>el.classList.toggle('on',i===index));
@@ -186,17 +204,18 @@ function start(){
   }
   function airAt(i){
     const [x,z,r,yaw,down]=spots[i].air;
-    const factor=Math.min(1.64,Math.max(1,1.22/camera.aspect));
+    const factor=spots[i].galleryHeight?1:Math.min(1.64,Math.max(1,1.22/camera.aspect));
     return {x,z,r:r*factor,yaw,down};
   }
   function select(i,style=mode,animate=true,auto=false){
     if(!auto)play(false);
     if(guide.open)guide.close();
+    const fromGallery=spots[index].galleryHeight&&!mapMoved;
     index=(i+spots.length)%spots.length;
     const spot=spots[index];
     const previousMode=mode;
     if(spot.indoor){returnView=style;style='walk'}
-    resetFreeFlight();seated=false;mapMoved=false;jump=-1;followDepth=0;resetMouse();
+    resetFreeFlight();seated=null;beforeSeat=null;mapMoved=false;jump=-1;followDepth=0;resetMouse();
     mode=style;
     flight=null;
     if(ground()){
@@ -204,7 +223,7 @@ function start(){
       [x,z]=safe(x,z);walker={x,z,yaw,pitch};
     }else{
       const to=airAt(index);
-      if(animate&&!reduce&&previousMode==='fly'){
+      if(animate&&!reduce&&previousMode==='fly'&&!fromGallery&&!spot.galleryHeight){
         const dist=Math.hypot(to.x-orbit.x,to.z-orbit.z);
         flight={from:{...orbit},to,dist,start:performance.now(),length:900+Math.min(580,dist*3)};
       }else orbit=to;
@@ -232,10 +251,12 @@ function start(){
     let place;
     if(x>72&&x<84&&z> -105&&z< -93)place=10;
     else if(x>52&&x<162&&z> -117&&z< -86)place=11;
+    else if(x>52&&x<162&&z>=-86&&z< -43)place=13;
     else if(Math.hypot(x,z+74)<10)place=12;
     else if(x> -80&&x< -68&&z> -63.5&&z< -52)place=7;
     else if(x> -146&&x< -52&&z> -112&&z< -49)place=6;
     else if(x< -166&&z> -191&&z< -7)place=8;
+    else if(x< -15&&x> -140&&z< -128&&z> -193)place=14;
     else if(z> -36&&Math.abs(x)<45)place=1;
     else if(Math.abs(x)<44&&z< -69&&z> -191)place=z< -150?3:2;
     else if(x>65&&x<145&&Math.abs(z+17)<13)place=9;
@@ -246,15 +267,21 @@ function start(){
     }
   }
   function seatView(){
-    if(freeFly||landing)return;
-    cancel();
-    if(seated)walker=beforeSeat;
-    else {
+    if(!ground()||freeFly||landing||isDialog())return;
+    if(seated){
+      walker={...beforeSeat,yaw:walker.yaw,pitch:walker.pitch};
+      seated=null;beforeSeat=null;
+    }else{
+      const next=targetSeat();
+      if(!next){
+        if(seatRoomAt(world.seatRooms,walker.x,walker.z))toast('走近座位，把准星对准椅子再坐下');
+        return;
+      }
       beforeSeat={...walker};
-      walker={x:77.355,z:-98.113,yaw:1.581-Math.PI,pitch:-.089};
+      walker={x:next.x,z:next.z,yaw:next.yaw,pitch:.04};
+      seated=next;keys.clear();stopStick();stepGain=0;
     }
-    seated=!seated;
-    updateUI();
+    cancel();followDepth=0;resetMouse();updateUI();
   }
   function move(sx,sz){
     if(seated)seatView()
@@ -274,15 +301,20 @@ function start(){
     if(!freeFly)nearestPlace();
   }
   function pan(dx,dz){
-    mapMoved=true;
     const c=Math.cos(orbit.yaw),s=Math.sin(orbit.yaw);
+    if(spots[index].galleryHeight&&!mapMoved){
+      orbit.x=clamp(orbit.x+dx*c+dz*s,102.54,107.46);
+      orbit.z=clamp(orbit.z+dz*c-dx*s,-92.44,-91.11);
+      return;
+    }
+    mapMoved=true;
     orbit.x=clamp(orbit.x+dx*c+dz*s,-272,300);orbit.z=clamp(orbit.z+dz*c-dx*s,-439,20);
   }
   function orient(dx,dy){
     if(ground()){
       walker.yaw-=dx*.0028;walker.pitch=clamp(walker.pitch-dy*.0014,-1.553,1.553);
     }else{
-      orbit.yaw-=dx*.005;orbit.down=clamp(orbit.down+dy*.004,.135,1.539);
+      orbit.yaw-=dx*.005;orbit.down=clamp(orbit.down+dy*.004,spots[index].galleryHeight&&!mapMoved?-1.5:.135,1.539);
     }
     dirty=true;
   }
@@ -302,7 +334,8 @@ function start(){
     const height=offGround?flightAlt:jump<0?0:jumpHeight(jump,inside?.39:.62);
     return {step,height,offGround,inside};
   }
-  const multiplayer=createMultiplayer({scene,dirty:()=>{dirty=true},
+  const multiplayer=createMultiplayer({scene,dirty:()=>{dirty=true},canOpenChat:()=>!isDialog(),
+    onChatClosed(){keys.clear();canvas.focus({preventScroll:true})},
     prepare(){releaseLook();cancel();keys.clear();stopStick();touchLift=0;lastSpace=-Infinity},
     onJoined(slot){
       select(2,'walk',false);
@@ -316,9 +349,11 @@ function start(){
   function multiplayerPose(){
     const {x,z,yaw}=walker,{step,height,offGround}=walkerHeight(x,z);
     const phase=reduce?0:((offGround?flyPhase:stride)%radians+radians)%radians;
-    return [compactNumber(x),compactNumber(step+.025+height),compactNumber(z),
-      Math.atan2(Math.sin(yaw),Math.cos(yaw)),phase,compactNumber(offGround?flyBlend:stepGain),
-      compactNumber(offGround?-1:jump),Number(offGround),Number(ground()&&!seated)];
+    const body=[compactNumber(x),compactNumber(seated?seated.top-SEATED_HIP:step+.025+height),compactNumber(z),
+      Math.atan2(Math.sin(seated?.yaw??yaw),Math.cos(seated?.yaw??yaw)),phase,compactNumber(offGround?flyBlend:stepGain),
+      compactNumber(offGround?-1:jump),Number(offGround),Number(ground())];
+    if(seated)body.push(1);
+    return body;
   }
   function positionCamera(){
     settlingCamera=false;
@@ -332,7 +367,7 @@ function start(){
       const eye=step+1.57+height;
       if(seated||view==='first'){
         followDepth=0;
-        camera.position.set(x,seated?1.337:eye,z);
+        camera.position.set(x,seated?seated.top+SEATED_EYE:eye,z);
         camera.rotation.set(pitch,yaw,0,'YXZ');
       }else{
         const sign=view==='third-front'?-1:1;
@@ -363,11 +398,19 @@ function start(){
         else avatar.pose(stride,reduce?0:stepGain,jump);
         settlingCamera=followDepth+.01<distance;
       }
+    }else if(spots[index].galleryHeight&&!mapMoved){
+      // Pivot inside the open gallery. Orbiting around the opposite wall
+      // would clip through the slab or snap to rooftop height on a drag.
+      followDepth=0;
+      camera.position.set(orbit.x,spots[index].galleryHeight,orbit.z);
+      camera.rotation.set(-orbit.down,orbit.yaw,0,'YXZ');
+      camera.near=.04;
+      camera.fov=clamp(53*spots[index].air[2]/orbit.r,18,79);
     }else{
       followDepth=0;camera.fov=47;camera.near=.5;
       const {r,yaw,down,x,z}=orbit;
       const h=r*Math.cos(down),rise=r*Math.sin(down);
-      const y=index===0?4:index===5?9:6.5;
+      const y=spots[index].targetHeight??(index===0?4:index===5?9:6.5);
       camera.position.set(x+h*Math.sin(yaw),y+rise,z+h*Math.cos(yaw));
       if(camera.position.y<31){
         const {x:cx,z:cz}=camera.position;
@@ -403,6 +446,7 @@ function start(){
     for(let {element,anchor,i} of pins){
       element.hidden=true;
       if(taken.length>=(innerWidth<740?3:6)||!showTags||i===index||ground()&&spots[index].indoor)continue;
+      if(ground()&&index===11&&i!==10&&origin.z< -86&&origin.z> -93)continue;
       if(ground()&&index===12&&i===2)continue;
       if(i===10)anchor.set(...(ground()?[82.55,3.34,-92.6]:spots[10].pin));
       const p=anchor.clone().project(camera);
@@ -412,7 +456,7 @@ function start(){
       if(x<55||x>innerWidth-55||y<165||y>innerHeight-edge||
          (x>innerWidth-245&&y>innerHeight-230))continue;
       if(i===10){
-        if(ground()&&(origin.distanceTo(anchor)<5||origin.distanceTo(anchor)>33||origin.z> -105))continue;
+        if(ground()&&(origin.distanceTo(anchor)<3||origin.distanceTo(anchor)>33||origin.z< -92.8))continue;
       }else if(i===7){
         if(index!==6&&!(ground()&&origin.distanceTo(anchor)<20))continue;
       }else{
@@ -447,7 +491,7 @@ function start(){
       const [px,pz]=mapPosition(i);
       if(Math.hypot(px-x,pz-z)<18){select(i);return}
     }
-    guide.close();cancel();resetFreeFlight();seated=false;updateUI();
+    guide.close();cancel();resetFreeFlight();seated=null;beforeSeat=null;updateUI();
     x=clamp(x,-274,302);z=clamp(z,-440,19);
     if(ground()){[walker.x,walker.z]=safe(x,z);walker.pitch=.04;nearestPlace()}
     else {orbit.x=x;orbit.z=z;orbit.r=135;orbit.down=.81;mapMoved=true}
@@ -540,7 +584,10 @@ function start(){
   stick.onlostpointercapture=stopStick;
   const motionKeys=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowRight','ArrowDown','ArrowLeft'];
   window.addEventListener('keydown',e=>{
-    if(isDialog()||e.altKey||e.ctrlKey||e.metaKey)return;
+    if(isDialog()||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented||e.isComposing)return;
+    if(e.code==='KeyT'&&!e.repeat&&!e.target.closest?.('input,textarea,[contenteditable]')&&multiplayer.openChat()){
+      e.preventDefault();return;
+    }
     if(ground()&&(e.code==='F5'||e.code==='KeyV')){e.preventDefault();if(!e.repeat)cycleView();return}
     if(motionKeys.includes(e.code)){e.preventDefault();cancel();keys.add(e.code)}
     if(e.code==='ShiftLeft'||e.code==='ShiftRight')keys.add(e.code);
@@ -553,9 +600,10 @@ function start(){
       return;
     }
     if(e.repeat)return;
+    if(e.code==='Space'&&seated&&e.target.tagName!=='BUTTON'){e.preventDefault();return}
     if(e.code==='Space'&&(e.target.tagName!=='BUTTON'||e.target.id==='fly'||e.target.id==='walk')){e.preventDefault();toggleView()}
     if(e.code==='KeyC'&&!e.repeat)select(10);
-    if(e.code==='KeyF'&&index===10&&!e.repeat)seatView();
+    if(e.code==='KeyF'&&ground()){e.preventDefault();seatView();return}
     if(e.code==='KeyM')openMap();
     if(e.code==='KeyH'){
       const hidden=document.body.classList.toggle('clean');
@@ -630,7 +678,7 @@ function start(){
     if(multiplayer.tick(now,dt,multiplayerPose))dirty=true;
     const animate=!reduce&&!document.hidden&&!isDialog()&&now-lastPaint>85&&camera.position.distanceToSquared(v(0,22,-162))<46000;
     if(dirty||animate||settlingCamera){
-      positionCamera();world.wave(now*.001);light.dome.position.copy(camera.position);
+      positionCamera();updateSeatUI();world.wave(now*.001);light.dome.position.copy(camera.position);
       renderer.render(scene,camera);
       if(dirty){map();project()}
       lastPaint=now;dirty=false;
