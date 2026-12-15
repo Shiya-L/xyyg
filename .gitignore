@@ -1,19 +1,44 @@
-# Local dependencies, tests and media
-/node_modules/
+# Node.js 依赖、日志与本地测试结果
+node_modules/
+*.log
+/coverage/
 /.playwright-cli/
+/playwright-report/
+/test-results/
+
+# 构建副本和发布包。根目录 index.html 随源码提交
 /output/
 /成品/
-*.log
+xyyg-server*.tar.gz
 
-# Local configuration and credentials
+# 本地配置和服务器备份。保留可发布的示例
 .env
 .env.*
+*.env
+*.env.*
 !.env.example
+!deploy/xyyg.env.example
+*.bak
+*.bak.*
+
+# 证书与私钥
+/certs/
+/ssl/
 *.pem
 *.key
+*.crt
+*.p12
+*.pfx
+
+# 编辑器和操作系统临时文件
+/.idea/
+/.vscode/
+*.swp
+*~
 .DS_Store
 Thumbs.db
+Desktop.ini
 
-# Former walker prototype (not used by the offline build)
+# 未用于离线构建的早期角色原型
 /src/sourced-walker.js
 /src/assets/casual-walker.glb

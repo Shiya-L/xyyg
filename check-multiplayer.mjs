@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {WebSocket} from 'ws';
-import {createCampusServer} from './server.mjs';
+import {createCampusServer,readSettings} from './server.mjs';
 
-const app=createCampusServer();
+const settings=readSettings({
+  MAX_CLIENTS:'12',MAX_ROOMS:'2',MAX_PEERS:'2',RESUME_MS:'600',
+  HEARTBEAT_MS:'1000',CHAT_INTERVAL_MS:'1500',SYNC_HZ:'30'
+});
+assert.throws(()=>readSettings({MAX_ROOMS:'0'}),/MAX_ROOMS/);
+assert.throws(()=>readSettings({MAX_CLIENTS:'2',MAX_PEERS:'3'}),/MAX_PEERS/);
+assert.throws(()=>readSettings({HEARTBEAT_MS:'99999'}),/HEARTBEAT_MS/);
+assert.throws(()=>readSettings({SYNC_HZ:'bad'}),/SYNC_HZ/);
+assert.throws(()=>readSettings({MAX_ROOM:'10'},{strict:true}),/MAX_ROOM/);
+const app=createCampusServer(settings);
 const {server}=app;
 server.listen(0,'127.0.0.1');
 await once(server,'listening');
@@ -11,6 +20,12 @@ const host='127.0.0.1:'+server.address().port;
 const origin='http://'+host;
 const url='ws://'+host+'/play';
 const sockets=[];
+async function health(){
+  const response=await fetch(origin+'/health');
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('cache-control'),'no-store');
+  return response.json();
+}
 async function open(nameOrigin=origin){
   const socket=new WebSocket(url,{origin:nameOrigin});
   socket.on('error',()=>{});
@@ -39,6 +54,13 @@ async function open(nameOrigin=origin){
 }
 try{
   const head=await fetch(origin+'/',{method:'HEAD'});assert.equal(head.status,200);
+  const initial=await health();
+  assert.equal(initial.rooms,0);
+  assert.equal(initial.maxRooms,2);
+  assert.equal(initial.maxClients,12);
+  assert.equal(initial.chatIntervalMs,1500);
+  assert.equal(initial.syncHz,30);
+  assert.equal((await fetch(origin+'/health',{headers:{'X-Forwarded-For':'192.0.2.1'}})).status,404);
   assert.equal((await fetch(origin+'/server.mjs')).status,404);
   const denied=new WebSocket(url,{origin:'https://example.invalid'});
   sockets.push(denied);
@@ -46,15 +68,21 @@ try{
   assert.equal(await new Promise(resolve=>denied.on('unexpected-response',(_,res)=>{res.resume();resolve(res.statusCode)})),403);
   const a=await open(),b=await open(),c=await open();
   a.send({type:'create',name:'甲'});const first=await a.wait('joined');
+  assert.equal(first.heartbeatMs,1000);
+  assert.equal(first.resumeMs,600);
+  assert.equal(first.syncHz,30);
   assert.match(first.code,/^[2-9A-HJ-NP-Z]{6}$/);
   assert.deepEqual(first.peers,[]);assert.equal(first.slot,0);
+  c.send({type:'create',name:'丙'});const other=await c.wait('joined');
+  assert.notEqual(other.code,first.code);assert.deepEqual(other.peers,[]);
+  b.send({type:'create',name:'乙'});
+  assert.match((await b.wait('error')).message,/房间数量已达上限/);
+  assert.equal((await health()).rooms,2);
   b.send({type:'join',name:'乙',code:first.code});
   const second=await b.wait('joined');
   assert.equal(second.code,first.code);assert.equal(second.slot,1);
   assert.equal(second.peers[0].name,'甲');
   const bPeer=await a.wait('peer');assert.equal(bPeer.name,'乙');
-  c.send({type:'create',name:'丙'});const other=await c.wait('joined');
-  assert.notEqual(other.code,first.code);assert.deepEqual(other.peers,[]);
   const state=[-1,4.42,-94,.25,3,.4,-1,1,1];
   b.send({type:'pose',state});
   assert.deepEqual(await a.wait('pose'),{type:'pose',id:bPeer.id,state});
@@ -76,6 +104,53 @@ try{
   c.socket.close();await once(c.socket,'close');
   const d=await open();d.send({type:'join',name:'丁',code:first.code});
   assert.match((await d.wait('error')).message,/找不到/);
+  const owner=await open();
+  owner.send({type:'create',name:'房主',resumable:true});
+  const room=await owner.wait('joined');
+  assert.ok(room.token);
+  assert.equal(room.maxPeers,2);
+  const guest=await open();
+  guest.send({type:'join',name:'来客',code:room.code,resumable:true});
+  const ticket=await guest.wait('joined');
+  assert.equal(ticket.peers[0].token,undefined);
+  const oldPeer=await owner.wait('peer');
+  assert.equal(oldPeer.token,undefined);
+  guest.send({type:'pose',state:seated});
+  await owner.wait('pose');
+  guest.socket.terminate();
+  await owner.wait('left');
+  const offline=await health();
+  assert.equal(offline.onlinePlayers,1);
+  assert.equal(offline.reservedSlots,1);
+  assert.equal(offline.rooms,1);
+  assert.ok(offline.connections>offline.onlinePlayers);
+  assert.ok(offline.memoryMB>0);
+  d.send({type:'resume',code:room.code,token:'wrong'});
+  assert.match((await d.wait('error')).message,/过期/);
+  d.send({type:'join',name:'占位',code:room.code});
+  assert.match((await d.wait('error')).message,/已满/);
+  const resume={type:'resume',code:room.code,token:ticket.token};
+  d.send(resume);
+  assert.equal((await d.wait('joined')).slot,ticket.slot);
+  const back=await owner.wait('peer');
+  assert.equal(back.id,oldPeer.id);
+  assert.deepEqual(back.state,seated);
+  const replacement=await open();
+  const oldClosed=once(d.socket,'close');
+  replacement.send(resume);
+  await replacement.wait('joined');
+  await oldClosed;
+  assert.equal((await health()).onlinePlayers,2);
+  replacement.send({type:'pose',state});
+  assert.equal((await owner.wait('pose')).id,oldPeer.id);
+  replacement.socket.close(1000);
+  await owner.wait('left');
+  assert.equal((await health()).reservedSlots,0);
+  owner.socket.terminate();
+  await once(owner.socket,'close');
+  await new Promise(resolve=>setTimeout(resolve,750));
+  assert.equal((await health()).rooms,0,'last disconnected player must expire');
+  console.log('Health, private reconnect tokens, seat reservation, replacement and expiry passed.');
   console.log('Multiplayer: serves offline entry, creates and joins rooms, relays movement and chat, rate-limits chat, isolates rooms, removes players, and clears empty rooms.');
 }finally{
   for(const socket of sockets)if(socket.readyState!==WebSocket.CLOSED)socket.terminate();
