@@ -1,0 +1,15 @@
+[Unit]
+Description=Xinye campus walkthrough
+After=network.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+WorkingDirectory=/opt/xyyg/current
+EnvironmentFile=/etc/xyyg/xyyg.env
+ExecStart=/usr/local/lib/xyyg/node /opt/xyyg/current/serve.mjs
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

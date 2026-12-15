@@ -40,7 +40,7 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
     updateFeed();
   }
   function openChat(){
-    if(!room||socket?.readyState!==WebSocket.OPEN||!canOpenChat())return false;
+    if(!room||retryCount||socket?.readyState!==WebSocket.OPEN||!canOpenChat())return false;
     prepare();chatInput.value='';composing=false;chat.showModal();
     document.body.classList.add('chat-open');updateFeed();
     chatInput.focus({preventScroll:true});return true;
@@ -57,22 +57,24 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
   });
   chatForm.addEventListener('submit',e=>{
     e.preventDefault();
-    if(composing||!room||socket?.readyState!==WebSocket.OPEN)return;
+    if(composing||!room||retryCount||socket?.readyState!==WebSocket.OPEN)return;
     const text=chatInput.value.trim();
     if(text)socket.send(JSON.stringify({type:'chat',text}));
     chat.close();
   });
-  let socket=null, room='',lastSent=0,lastTime=0,lastBody='';
+  let socket=null, room='',lastSent=0,nextSync=0,lastBody='';
+  let resumeToken='', maxPeers=8, retryCount=0, retryTimer, watchdog;
+  let syncInterval=1000/15, heartbeatTimeout=40000, resumeMs=60000, retryUntil=0;
   code.value=invite.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
   const update=()=>{
     const connected=!!room,waiting=!!socket&&!connected;
-    chatToggle.hidden=!connected;
+    chatToggle.hidden=!connected||retryCount>0;
     controls.hidden=connected;active.hidden=!connected;
     create.disabled=join.disabled=waiting||localOnly;
     name.disabled=code.disabled=waiting||localOnly;
-    badge.textContent=connected?'联机 · '+(peers.size+1)+' 人':'联机';
+    badge.textContent=retryCount?'重连中…':connected?'联机 · '+(peers.size+1)+' 人':'联机';
     $('#room-current').textContent=room;
-    $('#room-count').textContent=(peers.size+1)+' / 8 人';
+    $('#room-count').textContent=retryCount?'正在恢复连接':(peers.size+1)+' / '+maxPeers+' 人';
     $('#room-players').replaceChildren(...[name.value.trim()+'（你）',...Array.from(peers.values(),p=>p.name)].map(label=>{
       const item=document.createElement('li');item.textContent=label;return item;
     }));
@@ -85,8 +87,10 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
   }
   function clearPeers(){for(const id of peers.keys())remove(id)}
   function stop(message){
-    const old=socket;socket=null;room='';lastSent=lastTime=0;lastBody='';
-    if(old&&old.readyState<WebSocket.CLOSING)old.close();
+    clearTimeout(retryTimer);clearTimeout(watchdog);
+    retryCount=0;resumeToken='';
+    const old=socket;socket=null;room='';lastSent=nextSync=0;lastBody='';
+    if(old&&old.readyState<WebSocket.CLOSING)old.close(1000);
     if(chat.open)chat.close();
     clearTimeout(chatTimer);chatRecent=false;feed.replaceChildren();updateFeed();
     clearPeers();notice(message);update();
@@ -111,30 +115,83 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
     if(type==='join'&&!/^[2-9A-HJ-NP-Z]{6}$/.test(token)){
       notice('请输入 6 位房间码。');code.focus();return;
     }
+    connect({type,name:nickname,code:token,resumable:true});
+  }
+  function reconnect(){
+    if(!retryCount)retryUntil=Date.now()+resumeMs;
+    const remaining=retryUntil-Date.now();
+    if(!resumeToken||remaining<=0){
+      stop('连接已断开，请重新加入房间。');
+      return;
+    }
+    if(chat.open)chat.close();
+    clearPeers();
+    const delay=Math.min(1000*2**Math.min(retryCount,3),resumeMs/4,remaining);
+    retryCount++;
+    notice('联机已断开，正在进行第 '+retryCount+' 次重连…');
+    update();
+    retryTimer=setTimeout(()=>{
+      if(Date.now()>=retryUntil)stop('重连已过期，请重新加入房间。');
+      else connect({type:'resume',code:room,token:resumeToken});
+    },delay);
+  }
+  function connect(request){
     const conn=new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/play');
-    socket=conn;notice('正在连接联机服务…');update();
-    conn.addEventListener('open',()=>conn.send(JSON.stringify({type,name:nickname,code:token})));
+    socket=conn;
+    if(!retryCount)notice('正在连接联机服务…');
+    update();
+    function disconnected(){
+      if(conn!==socket)return;
+      clearTimeout(watchdog);
+      socket=null;
+      if(conn.readyState<WebSocket.CLOSING)conn.close(4000,'Timeout');
+      if(room)reconnect();
+      else stop('连不上联机服务，请稍后重试。');
+    }
+    function armTimeout(ms){
+      clearTimeout(watchdog);
+      watchdog=setTimeout(disconnected,ms);
+    }
+    armTimeout(6000);
+    conn.addEventListener('open',()=>{
+      if(conn===socket)conn.send(JSON.stringify(request));
+    });
     conn.addEventListener('message',event=>{
       if(conn!==socket)return;
       let p;try{p=JSON.parse(event.data)}catch{return}
       if(p.type==='error'){stop(p.message);return}
+      if(p.type==='heartbeat'){armTimeout(heartbeatTimeout);return}
       if(p.type==='joined'){
+        clearTimeout(watchdog);
+        resumeToken=p.token??'';
+        resumeMs=p.resumeMs??60000;
+        syncInterval=1000/(p.syncHz??15);
+        heartbeatTimeout=2*(p.heartbeatMs??15000)+10000;
+        if(resumeToken)armTimeout(heartbeatTimeout);
+        maxPeers=p.maxPeers??8;
+        retryCount=0;lastSent=nextSync=0;lastBody='';
         room=p.code;code.value=room;
-        p.peers.forEach(remember);onJoined(p.slot);
-        notice('已进入房间 '+room+'。再点一次「联机」可查看房间码。');
-        update();dialog.close();
+        p.peers.forEach(remember);
+        if(request.type==='resume'){
+          notice('已重新连接房间 '+room+'。');
+        }else{
+          onJoined(p.slot);
+          notice('已进入房间 '+room+'。再点一次「联机」可查看房间码。');
+          dialog.close();
+        }
+        update();
       }else if(p.type==='peer'){remember(p);update()}
       else if(p.type==='pose')sync(p.id,p.state);
       else if(room&&p.type==='chat'&&typeof p.name==='string')showLine(p.name,p.text);
       else if(room&&p.type==='chat-notice')showLine('',p.text);
       else if(p.type==='left'){remove(p.id);update()}
     });
-    conn.addEventListener('close',()=>{if(conn===socket)stop(room?'联机已断开，可重新加入。':'连不上联机服务。请确认正在用 npm start 打开的网页。')});
+    conn.addEventListener('close',disconnected);
   }
   trigger.addEventListener('click',()=>{
     prepare();
     if(localOnly)notice('当前是离线文件。要联机，请在项目目录运行 npm start，再打开 http://127.0.0.1:52150。');
-    else if(!socket&&!room)notice('输入昵称后创建房间，或填写同学发来的房间码。');
+    else if(!socket&&!room&&!status.textContent)notice('输入昵称后创建房间，或填写同学发来的房间码。');
     dialog.showModal();
   });
   create.addEventListener('click',()=>enter('create'));
@@ -151,9 +208,9 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
   return {
     openChat,
     tick(now,dt,state){
-      if(!room||socket?.readyState!==WebSocket.OPEN)return false;
-      if(now-lastTime>=66){
-        lastTime=now;
+      if(!room||retryCount||socket?.readyState!==WebSocket.OPEN)return false;
+      if(now>=nextSync){
+        nextSync=nextSync && now-nextSync<syncInterval ? nextSync+syncInterval : now+syncInterval;
         const body=JSON.stringify({type:'pose',state:state()});
         if((body!==lastBody||now-lastSent>=1000)&&socket.bufferedAmount<4096){
           socket.send(body);lastBody=body;lastSent=now;

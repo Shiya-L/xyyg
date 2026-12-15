@@ -13,10 +13,4 @@ await mkdir('成品',{recursive:true});
 await writeFile('index.html',html);
 await writeFile('成品/新野一高·校园漫游.html',html);
 console.log('index.html', (Buffer.byteLength(html)/1024).toFixed(), 'KiB');
-if(process.argv.includes('--serve')){
- const {createCampusServer}=await import('./server.mjs');
- const {server}=createCampusServer();
- const port=Number(process.env.PORT??52150),lan=process.argv.includes('--lan');
- if(!Number.isInteger(port)||port<1||port>65535)throw new Error('PORT must be 1–65535');
- server.listen(port,lan?'0.0.0.0':'127.0.0.1',()=>console.log('http://127.0.0.1:'+port+(lan?' (LAN enabled)':'')));
-}
+if(process.argv.includes('--serve')) await import('./serve.mjs');

@@ -5,7 +5,10 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "release": "npm run build && npm test && node deploy/package.mjs",
     "start": "node build.mjs --serve",
+    "start:local": "node build.mjs --serve",
+    "start:server": "node serve.mjs",
     "test": "node check-layout.mjs && node check-mouse-look.mjs && node check-flight.mjs && node check-multiplayer.mjs"
   },
   "dependencies": {
