@@ -303,8 +303,9 @@ function start(){
   function pan(dx,dz){
     const c=Math.cos(orbit.yaw),s=Math.sin(orbit.yaw);
     if(spots[index].galleryHeight&&!mapMoved){
-      orbit.x=clamp(orbit.x+dx*c+dz*s,102.54,107.46);
-      orbit.z=clamp(orbit.z+dz*c-dx*s,-92.44,-91.11);
+      const [left,right,top,bottom]=spots[index].panBounds;
+      orbit.x=clamp(orbit.x+dx*c+dz*s,left,right);
+      orbit.z=clamp(orbit.z+dz*c-dx*s,top,bottom);
       return;
     }
     mapMoved=true;

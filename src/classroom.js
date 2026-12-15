@@ -225,9 +225,17 @@ export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=
     k.box(x,y,5.66*side,w,top-bottom,.18,side===1 && !special ? 0xca5540 : 0xefe9d8);
     box(x,y,5.564*side,w,top-bottom,.018,bottom===0 && top<=1 ? base : walls);
     if (!bottom) {
-      box(x,.472,5.548*side,w,.944,.022,base);
-      box(x,.942,5.529*side,w,.04,.035,edge);
-      box(x,.061,5.533*side,w,.12,.036,metal);
+      // Continue the front wall tiles around the door, clipping below the sill.
+      const tiled=special && side===-1;
+      const dado=tiled?Math.min(1.36,top-.026):.944;
+      box(x,dado/2,5.548*side,w,dado,.022,base);
+      box(x,dado-.002,5.529*side,w,.04,.035,edge);
+      box(x,.061,5.533*side,w,.12,.036,tiled?0xb5ab97:metal);
+      if(tiled){
+        for(let y=.27;y<dado-.03;y+=.27)box(x,y,-5.534,w,.006,.008,0xe8ddcc);
+        for(let i=Math.ceil(left/.535);i*.535<right;i++)
+          box(i*.535,dado/2,-5.534,.006,dado,.008,0xe8ddcc);
+      }
       obstacle(x,5.63*side,w,.24);
     }
   }
@@ -266,9 +274,33 @@ export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=
   wall(last,11.82,1);
   for (const [a,b] of [[.18,.625],[2.275,2.65],[5.74,6.26],[9.35,9.725],[11.375,11.82]]) wall(a,b,-1);
   windowBay(2.65,5.74,-1); windowBay(6.26,9.35,-1);
+  // 19 班前门：从座位看，橙色门套沿右侧墙一直包到亮窗顶。
+  function frontTransom(x) {
+    wall(x-.825,x+.825,-1,3.16);
+    const pane=glass.clone();
+    pane.color.setHex(0xfff4d7);
+    pane.opacity=.38;
+    k.panel(x,2.795,-5.656,1.64,.72,0,pane);
+    plank(x,3.16,-5.651,1.812,.085,.21,0xff9937);
+    plank(x,2.795,-5.651,.052,.67,.099,0xd37c30);
+    box(x,2.795,-5.651,1.64,.024,.045,0xbb9166);
+    for(const s of [-1,1]){
+      const jamb=x+s*.86;
+      plank(jamb,2.795,-5.651,.092,.73,.21,0xff9833);
+      // Recessed plaster reveal, narrow paint highlight and glazing beads.
+      box(jamb+s*.078,1.614,-5.508,.068,3.228,.112,0xfff6e2);
+      box(jamb-s*.036,1.558,-5.541,.012,3.116,.014,0xffc470);
+      for(const offset of [.028,.804])
+        box(x+s*offset,2.795,-5.602,.018,.65,.023,0xffbe71);
+      box(x,2.795+s*.315,-5.602,1.61,.019,.023,0xffbe71);
+    }
+    box(x,3.222,-5.508,1.944,.054,.112,0xfff6e2);
+    box(x,2.465,-5.526,1.812,.02,.02,0xffb655);
+  }
   for (const center of [1.45,10.55]) {
-    windowBay(center-.825,center+.825,-1,true);
-    box(center,2.43,-5.638,1.78,.092,.208,special?0xe88b2b:0x744934);
+    if(special && center===1.45) frontTransom(center);
+    else windowBay(center-.825,center+.825,-1,true);
+    box(center,2.43,-5.638,1.78,.092,.208,special?0xf89432:0x744934);
     // Reflect the open leaves about the jamb, never the classroom or seats.
     const leaf=z=>special?-11.302-z:z;
     for (const dir of [-1,1]) {
