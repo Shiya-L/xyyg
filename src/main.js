@@ -1,13 +1,18 @@
 import * as T from 'three';
 import {v,PI} from './kit.js';
 import {campus} from './campus.js';
+import {loadMainGate} from './main-gate.js';
+import {loadCampusModels} from './campus-models.js';
 import {makeWalker,cameraDistance,jumpHeight,JUMP_TIME} from './walker.js';
+import {SKIN_OPTIONS,normalizeSkin} from './walker-skins.js';
 import {lighting} from './light.js';
+import {applyReview} from './local-scene-review.js';
 import {createMouseLook, mousePitch} from './mouse-look.js';
-import {mainRoofHeight} from './main-roof.js';
+import {mainRoofHeight,redRoofHeight} from './main-roof.js';
 import {createSeatPicker,seatRoomAt,SEATED_HIP,SEATED_EYE} from './seating.js';
 import {createMultiplayer} from './multiplayer.js';
-import {spots,maps,indexText,icon,mapPosition} from './navigation.js';
+import {spots,maps,indexText,icon,fromMap} from './navigation.js';
+import {northWall,eastGate,entryDisplay,displayCeiling} from './site-plan.js';
 
 const $=selector=>document.querySelector(selector), canvas=$('#campus');
 const clamp=T.MathUtils.clamp, lerp=T.MathUtils.lerp;
@@ -20,22 +25,31 @@ function toast(text){
   const el=$('#toast');el.textContent=text;el.style.opacity=1;
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.style.opacity=0,2200);
 }
-function start(){
+async function start(){
+  const review=location.protocol==='file:'?new URLSearchParams(location.search).get('photo'):null;
   document.querySelectorAll('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i));
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(47,1,.35,2100);
-  const world=campus(scene);
-  const avatar=makeWalker(scene);
+  const [gate,models]=await Promise.all([loadMainGate(),loadCampusModels()]);
+  const world=campus(scene,gate,models);
+  canvas.dataset.models=Object.keys(models).filter(k=>k!=='chongliPlinth').join(',');
+  canvas.dataset.chongliPlinth=models.chongliPlinth?'blender':'legacy';
+  canvas.dataset.gate=gate?'blender':'legacy';
+  const skinKey='xyyg-avatar-skin';
+  let selectedSkin='classic';
+  try{selectedSkin=normalizeSkin(localStorage.getItem(skinKey))}catch{}
+  const avatar=makeWalker(scene,selectedSkin);
+  canvas.dataset.skin=selectedSkin;
   canvas.dataset.avatar='steve';
   let stride=0,stepGain=0,followDepth=0,jump=-1,settlingCamera=false;
   let freeFly=false,landing=false,flightAlt=0,lastSpace=-Infinity,touchLift=0,flyPhase=0,flyBlend=0;
   const groundRoof=(x,z)=>world.plans.some(p=>['building','red'].includes(p.kind)&&Math.abs(x-p.x)<p.w/2+.45&&Math.abs(z-p.z)<p.d/2+.45);
   function flightFloor(x,z){
-    if(x< -273||x>301||z< -438||z>19)return Infinity;
-    const roof=mainRoofHeight(x,z);
+    if(x< -273||x>301||z<northWall+3||z>19)return Infinity;
+    const roof=mainRoofHeight(x,z,!!models.main)??(models.teaching?redRoofHeight(x,z):null);
     if(roof!==null)return roof+.28;
     if(groundRoof(x,z))return 33;
-    return world.obstacleHeight(x,z);
+    return Math.max(displayCeiling(x,z),world.obstacleHeight(x,z));
   }
   function resetFreeFlight(){
     freeFly=landing=false;flightAlt=flyPhase=flyBlend=0;lastSpace=-Infinity;touchLift=0;keys.delete('Space');
@@ -60,7 +74,7 @@ function start(){
       if(floor>0){toast('飞到空地上方再降落');return}
       freeFly=false;landing=flightAlt>.025;touchLift=0;
     }else{
-      if(groundRoof(walker.x,walker.z)){toast('到室外空地再起飞');return}
+      if(floor>0){toast('到室外空地再起飞');return}
       freeFly=true;flightAlt=jump<0?.36:Math.max(.36,jumpHeight(jump,.62));
       jump=-1;stepGain=0;
     }
@@ -162,7 +176,7 @@ function start(){
       prevMouse=[e.clientX,e.clientY];
     }
   });
-  const isDialog=()=>guide.open||manual.open||$('#room-dialog').open||$('#chat-dialog').open;
+  const isDialog=()=>guide.open||manual.open||$('#room-dialog').open||$('#chat-dialog').open||$('#skin-dialog').open;
   const map=(full=false)=>{
     let s=ground()?walker:orbit;
     drawMap(full,s.x,s.z,s.yaw,index);
@@ -204,7 +218,7 @@ function start(){
   }
   function airAt(i){
     const [x,z,r,yaw,down]=spots[i].air;
-    const factor=spots[i].galleryHeight?1:Math.min(1.64,Math.max(1,1.22/camera.aspect));
+    const factor=spots[i].galleryHeight||spots[i].fov?1:Math.min(1.64,Math.max(1,1.22/camera.aspect));
     return {x,z,r:r*factor,yaw,down};
   }
   function select(i,style=mode,animate=true,auto=false){
@@ -249,7 +263,15 @@ function start(){
   function nearestPlace(){
     const {x,z}=walker;
     let place;
-    if(x>72&&x<84&&z> -105&&z< -93)place=10;
+    if(x>165&&x<249&&z> -158&&z< -92)place=16;
+    else if(x>123&&x<169&&z> -47)place=17;
+    else if(x< -155&&z< -192)place=18;
+    else if(Math.hypot(x-59,z+43.6)<10)place=19;
+    else if(Math.hypot(x-entryDisplay.x,z-entryDisplay.z)<18)place=20;
+    else if(x>42&&x<165&&z< -164)place=z< -205?22:21;
+    else if(x>260&&z> -18)place=23;
+    else if(x>173&&z<0)place=24;
+    else if(x>72&&x<84&&z> -105&&z< -93)place=10;
     else if(x>52&&x<162&&z> -117&&z< -86)place=11;
     else if(x>52&&x<162&&z>=-86&&z< -43)place=13;
     else if(Math.hypot(x,z+74)<10)place=12;
@@ -259,7 +281,7 @@ function start(){
     else if(x< -15&&x> -140&&z< -128&&z> -193)place=14;
     else if(z> -36&&Math.abs(x)<45)place=1;
     else if(Math.abs(x)<44&&z< -69&&z> -191)place=z< -150?3:2;
-    else if(x>65&&x<145&&Math.abs(z+17)<13)place=9;
+    else if(x>65&&x<123&&Math.abs(z+17)<13)place=9;
     else if(Math.hypot(x-57,z+143)<31)place=4;
     else if(Math.hypot(x+96,z+219)<38)place=5;
     if(place!==undefined&&place!==index){
@@ -309,7 +331,7 @@ function start(){
       return;
     }
     mapMoved=true;
-    orbit.x=clamp(orbit.x+dx*c+dz*s,-272,300);orbit.z=clamp(orbit.z+dz*c-dx*s,-439,20);
+    orbit.x=clamp(orbit.x+dx*c+dz*s,-272,300);orbit.z=clamp(orbit.z+dz*c-dx*s,northWall+3,20);
   }
   function orient(dx,dy){
     if(ground()){
@@ -335,7 +357,7 @@ function start(){
     const height=offGround?flightAlt:jump<0?0:jumpHeight(jump,inside?.39:.62);
     return {step,height,offGround,inside};
   }
-  const multiplayer=createMultiplayer({scene,dirty:()=>{dirty=true},canOpenChat:()=>!isDialog(),
+  const multiplayer=createMultiplayer({scene,dirty:()=>{dirty=true},canOpenChat:()=>!isDialog(),getSkin:()=>selectedSkin,
     onChatClosed(){keys.clear();canvas.focus({preventScroll:true})},
     prepare(){releaseLook();cancel();keys.clear();stopStick();touchLift=0;lastSpace=-Infinity},
     onJoined(slot){
@@ -372,10 +394,20 @@ function start(){
         camera.rotation.set(pitch,yaw,0,'YXZ');
       }else{
         const sign=view==='third-front'?-1:1;
-        const sin=Math.sin(yaw)*sign,cos=Math.cos(yaw)*sign;
-        const dy=-Math.sin(pitch)*sign,flat=Math.cos(pitch);
-        const targetY=eye-.15;
-        let requested=inside?2.65:3.9;
+        // Look past the avatar's right shoulder at the entrance. Fade back
+        // to the centred arm as the player turns or walks away.
+        const [ex,ez,heading]=entryDisplay.walk;
+        const shoulder=view==='third-back'&&!offGround&&camera.aspect>1.14
+          ?(1-T.MathUtils.smoothstep(Math.hypot(x-ex,z-ez),.5,6))
+            *T.MathUtils.smoothstep(Math.cos(yaw-heading),.78,.97):0;
+        const arm=yaw+.465*shoulder;
+        const sin=Math.sin(arm)*sign,cos=Math.cos(arm)*sign;
+        // Keep this lateral shot near eye level, so the wide lens doesn't
+        // stretch the character or hide the paving behind the road edge.
+        const armPitch=pitch-.25*shoulder*T.MathUtils.smoothstep(pitch,-.56,.34);
+        const dy=-Math.sin(armPitch)*sign,flat=Math.cos(armPitch);
+        const targetY=eye-.15+.46*shoulder;
+        let requested=inside?2.65:3.9+.72*shoulder;
         if(dy<-.01)requested=Math.min(requested,(targetY-step-.23)/-dy);
         if(inside&&dy>.01)requested=Math.min(requested,(step+3.46-targetY)/dy);
         const cameraClear=offGround?(xx,zz)=>{
@@ -391,7 +423,7 @@ function start(){
           camera.rotation.set(pitch,yaw,0,'YXZ');
         }else{
           camera.position.set(x+sin*followDepth*flat,targetY+dy*followDepth,z+cos*followDepth*flat);
-          camera.rotation.set(pitch*sign,yaw+(sign===-1?PI:0),0,'YXZ');
+          camera.rotation.set(armPitch*sign,yaw+(sign===-1?PI:0),0,'YXZ');
         }
         avatar.root.position.set(x,step+.025+height,z);
         avatar.root.rotation.y=yaw;
@@ -408,7 +440,7 @@ function start(){
       camera.near=.04;
       camera.fov=clamp(53*spots[index].air[2]/orbit.r,18,79);
     }else{
-      followDepth=0;camera.fov=47;camera.near=.5;
+      followDepth=0;camera.fov=mapMoved?47:(spots[index].fov??47);camera.near=.5;
       const {r,yaw,down,x,z}=orbit;
       const h=r*Math.cos(down),rise=r*Math.sin(down);
       const y=spots[index].targetHeight??(index===0?4:index===5?9:6.5);
@@ -425,6 +457,11 @@ function start(){
       camera.lookAt(x,y,z);
     }
     canvas.dataset.action=jump>=0?'jump':'idle';
+    // At 350 m the original near plane quantised centimetres of depth.
+    // Keep it for doors and seats, but separate grass, brick and paint
+    // layers above the roofline instead of letting them stripe each other.
+    if(!ground())camera.near=Math.max(camera.near,Math.min(46,(camera.position.y-52)*.18));
+    else if(freeFly||landing)camera.near=Math.max(camera.near,Math.min(.34,(camera.position.y-3)*.015));
     camera.updateProjectionMatrix();camera.updateMatrixWorld();
     light.dome.position.copy(camera.position);
   }
@@ -482,18 +519,32 @@ function start(){
     $('#markers').append(element);pins.push({element,anchor:v(...(s.pin||[-78.55,2.62,-66.26])),i});
   }
   pins.sort((a,b)=>Number(b.i===10)-Number(a.i===10));
+  const mapViewport=large.parentElement,zoomButton=$('#map-zoom');
+  function centerMap(){
+    const {x,z}=ground()?walker:orbit;
+    const [left,top]=fromMap(0,0),[right,bottom]=fromMap(1,1);
+    mapViewport.scrollLeft=(x-left)/(right-left)*large.clientWidth-mapViewport.clientWidth/2;
+    mapViewport.scrollTop=(z-top)/(bottom-top)*large.clientHeight-mapViewport.clientHeight/2;
+  }
+  zoomButton.onclick=()=>{
+    const zoomed=mapViewport.classList.toggle('zoomed');
+    zoomButton.textContent=zoomed?'查看全图':'放大地图';
+    zoomButton.setAttribute('aria-pressed',String(zoomed));
+    centerMap();
+  };
   function openMap(){
     releaseLook();cancel();map(true);guide.showModal();
+    centerMap();
+    const list=$('#list'),active=list.querySelector('.on');
+    if(active)list.scrollTop=active.offsetTop-list.clientHeight/2;
   }
   large.onclick=e=>{
     const r=large.getBoundingClientRect();
-    let x=(e.clientX-r.left)/r.width*698-337,z=(e.clientY-r.top)/r.height*488-451;
-    for(let i=1;i<spots.length;i++){
-      const [px,pz]=mapPosition(i);
-      if(Math.hypot(px-x,pz-z)<18){select(i);return}
-    }
+    let [x,z]=fromMap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
+    const target=drawMap.hit(x,z);
+    if(target>0){select(target);return}
     guide.close();cancel();resetFreeFlight();seated=null;beforeSeat=null;updateUI();
-    x=clamp(x,-274,302);z=clamp(z,-440,19);
+    x=clamp(x,-274,302);z=clamp(z,northWall+3,19);
     if(ground()){[walker.x,walker.z]=safe(x,z);walker.pitch=.04;nearestPlace()}
     else {orbit.x=x;orbit.z=z;orbit.r=135;orbit.down=.81;mapMoved=true}
     dirty=true;
@@ -506,6 +557,23 @@ function start(){
   $('#walker-jump').onclick=startJump;
   $('#walker-flight').onclick=toggleFreeFlight;
   $('#walker-view').onclick=cycleView;
+  const skinDialog=$('#skin-dialog'),skinChoices=[...skinDialog.querySelectorAll('[data-skin-choice]')];
+  function syncSkinButtons(){
+    for(const button of skinChoices)button.setAttribute('aria-pressed',String(button.dataset.skinChoice===selectedSkin));
+  }
+  $('#skin-toggle').onclick=()=>{
+    releaseLook();cancel();keys.clear();stopStick();touchLift=0;lastSpace=-Infinity;
+    syncSkinButtons();skinDialog.showModal();
+  };
+  for(const button of skinChoices)button.onclick=()=>{
+    selectedSkin=normalizeSkin(button.dataset.skinChoice);
+    avatar.setSkin(selectedSkin);canvas.dataset.skin=selectedSkin;
+    try{localStorage.setItem(skinKey,selectedSkin)}catch{}
+    multiplayer.sendSkin?.();syncSkinButtons();skinDialog.close();
+    if(ground()&&!seated){viewIndex=2;followDepth=0;updateLookUI()}
+    dirty=true;toast('已换上'+SKIN_OPTIONS[selectedSkin]);
+  };
+  skinDialog.addEventListener('close',()=>{keys.clear();canvas.focus({preventScroll:true})});
   $('#mini').onclick=openMap;
   $('#walk').onclick=()=>{if(!ground())toggleView()};
   $('#fly').onclick=()=>{if(ground())toggleView()};
@@ -569,7 +637,7 @@ function start(){
     if(ground())return;
     const ray=new T.Raycaster(),out=v(0,0,0);
     ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},camera);
-    if(ray.ray.intersectPlane(new T.Plane(v(0,1,0),0),out)&&out.x>-278&&out.x<305&&out.z>-443&&out.z<22){
+    if(ray.ray.intersectPlane(new T.Plane(v(0,1,0),0),out)&&out.x>-278&&out.x<305&&out.z>northWall+1&&out.z<22){
       cancel();atPosition(out.x,out.z);
     }else toast('请双击校园内的地面');
   };
@@ -679,7 +747,7 @@ function start(){
     if(multiplayer.tick(now,dt,multiplayerPose))dirty=true;
     const animate=!reduce&&!document.hidden&&!isDialog()&&now-lastPaint>85&&camera.position.distanceToSquared(v(0,22,-162))<46000;
     if(dirty||animate||settlingCamera){
-      positionCamera();updateSeatUI();world.wave(now*.001);light.dome.position.copy(camera.position);
+      positionCamera();if(review)applyReview(camera,review);updateSeatUI();world.wave(now*.001);light.dome.position.copy(camera.position);
       renderer.render(scene,camera);
       if(dirty){map();project()}
       lastPaint=now;dirty=false;
@@ -693,6 +761,6 @@ function start(){
   frame(performance.now());
   if(new URLSearchParams(location.search).has('room')&&location.protocol!=='file:')queueMicrotask(()=>$('#room-toggle').click());
 }
-try{start()}catch(error){
+start().catch(error=>{
   console.error(error);$('#loading p').textContent='三维场景未能启动。请用开启图形加速的新版 Chrome 或 Edge 打开。';
-}
+});

@@ -1,3 +1,6 @@
+import {wornConcrete} from './pavement.js';
+import {canvasMap} from './kit.js';
+import {courtGate} from './site-plan.js';
 import * as THREE from 'three';
 import {meshRuns,fenceHeight,eastFence,fieldAccess} from './field-access.js';
 
@@ -26,6 +29,7 @@ function pavement(group, title, x, z, w, d, draw) {
   mesh.rotation.x = -PI / 2;
   mesh.receiveShadow = true;
   group.add(mesh);
+  group.userData.surfaceSet?.set(mesh.material,title==='田径场'?'track':'court');
 }
 
 function line(c, x, z, xx, zz) {
@@ -36,8 +40,11 @@ function arc(c, x, z, r, from = 0, to = TAU) {
 }
 
 function track(c, small) {
-  // The 400 m running line is 30 cm from the curb.
-  const radius = small ? 31 : 36.5, straight = small ? 33 : 42.195;
+  // The model running line sits about 30 cm from the inner curb.
+  const radius = small ? 31 : 36.5, curveZ = small ? 1 : .78;
+  // Local Amap crop confirms longer straights and less-rounded N/S arcs.
+  const straight = (small ? 33 : 52.3)/curveZ;
+  c.save();c.scale(1,curveZ);
   const lanes = small ? 6 : 8, lane = 1.22, outer = radius + lanes * lane;
   function oval(r) {
     c.beginPath();
@@ -46,9 +53,9 @@ function track(c, small) {
     c.closePath();
   }
   oval(outer + 0.5);
-  c.fillStyle = small ? '#b76558' : '#ce7063'; c.fill();
+  c.fillStyle = small ? '#b76558' : '#b06158'; c.fill();
   oval(radius);
-  c.fillStyle = small ? '#c37c66' : '#db8e7d'; c.fill();
+  c.fillStyle = small ? '#c37c66' : '#bf7868'; c.fill();
 
   // Grass cutouts at the south end are visible in the aerial footage.
   for (const sign of sides) {
@@ -83,11 +90,12 @@ function track(c, small) {
     c.fillStyle = '#fff2dc';
   }
 
-  c.save();
+  c.restore();c.save();
   if (small) c.scale(0.755, 0.71);
+  else {c.translate(-2.1,4);c.scale(67/70,114/107);}
   c.fillStyle = '#376d41'; c.fillRect(-35, -53.5, 70, 107);
   for (let i = 0; i < 20; i++) {
-    c.fillStyle = i % 2 ? (small ? '#548039' : '#397551') : (small ? '#689b46' : '#689453');
+    c.fillStyle = i % 2 ? (small ? '#548039' : '#476f47') : (small ? '#689b46' : '#67864f');
     c.fillRect(-35, -53.5 + i * 5.35, 70, 5.38);
   }
   c.lineWidth = 0.155; c.strokeStyle = '#fbf8e9';
@@ -107,27 +115,27 @@ function track(c, small) {
   c.restore();
 
   // Pore speckle is painted into the same texture: stable from eye level and aerial.
-  c.save();oval(outer+.49);c.clip();
+  c.save();c.scale(1,curveZ);oval(outer+.49);c.clip();c.scale(1,1/curveZ);
   let seed=27017;
   const seeded=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;};
   for(let i=0;i<20000;i++){
-    const u=(seeded()-.5)*(outer*2+1),v=(seeded()-.5)*(2*straight+outer*2+1);
-    const grassPt=Math.abs(u)<35&&Math.abs(v)<53.5;
+    const u=(seeded()-.5)*(outer*2+1),v=(seeded()-.5)*(2*straight+outer*2+1)*curveZ;
+    const grassPt=Math.abs(u+(small?0:2.1))<(small?26.4:33.5)&&Math.abs(v-(small?0:4))<(small?38:57);
     c.fillStyle=grassPt?(i%2?'#e2e9a629':'#213c2d25'):(i%2?'#fff2d52c':'#7a3b3b30');
     c.fillRect(u,v,.038+seeded()*.1,grassPt?.12+(i%3)*.04:.039+seeded()*.073);
   }
   c.restore();
 }
 
-function court(c, colored) {
-  c.fillStyle = colored ? '#347676' : '#c1bba9';
+function court(c, colored, muted=false) {
+  c.fillStyle = colored ? '#347676' : muted?'#a4bbaf':'#c1bba9';
   c.fillRect(-7.65, -14.15, 15.3, 28.3);
   c.lineWidth = 0.09;
   c.strokeStyle = colored ? '#fff3d2' : '#fffbef';
   c.strokeRect(-7.5, -14, 15, 28);
   line(c, -7.5, 0, 7.5, 0); arc(c, 0, 0, 1.8);
   for (let i = 0; i < 2; i++) {
-    c.fillStyle = colored ? '#cd6452' : '#aaa89c';
+    c.fillStyle = colored ? '#cd6452' : muted?'#ba9588':'#aaa89c';
     c.fillRect(-2.45, -14, 4.9, 5.8);
     c.strokeRect(-2.45, -14, 4.9, 5.8);
     arc(c, 0, -8.2, 1.8, 0, PI);
@@ -140,9 +148,10 @@ function court(c, colored) {
   }
 }
 
-export function buildSports(scene, block, mark) {
+export function buildSports(scene, block, mark, modeled=false, surfaces=null) {
   const group = new THREE.Group();
   group.name = '运动区';
+  group.userData.surfaceSet=surfaces;
   scene.add(group);
   const cube = new THREE.BoxGeometry(), ring = new THREE.TorusGeometry(0.23, 0.015, 6, 24);
   const batches = new Map(), object = new THREE.Object3D();
@@ -195,6 +204,12 @@ export function buildSports(scene, block, mark) {
   const courtGlass=new THREE.MeshLambertMaterial({color:0xdce8de,transparent:true,opacity:.25,depthWrite:false,side:THREE.DoubleSide});
   function hoop(x, z, s, colored) {
     const blue = colored?0x215e75:0x3c7b5c, outline = 0xb03926, pole = z+s*1.85;
+    if(modeled){
+      block(x,pole-s*.12,.87,1.8,4.2);
+      const glass=new THREE.Mesh(new THREE.PlaneGeometry(1.73,.99),courtGlass);
+      glass.position.set(x,3.475+surface,z);group.add(glass);
+      return;
+    }
     block(x, pole, .55, .68);
     box(x, 0.13, pole, 0.58, 0.26, 0.75, 0x89867b);
     box(x, 1.32, pole, 0.17, 2.64, 0.19, blue);
@@ -230,11 +245,12 @@ export function buildSports(scene, block, mark) {
       for (let i = 0; i < cols; i++) for (let j = 0; j < 2; j++) {
         const cx = ((i+0.5)/cols-0.5)*dx, cz = (j-0.5)*dz/2;
         c.save(); c.translate(cx, cz); c.scale(1, lengthScale);
-        court(c, colored); c.restore();
+        court(c,colored,!colored&&i===3); c.restore();
         for (const s of sides) hoop(x+cx, z+cz+12.8*lengthScale*s, s, colored);
       }
       if(!colored){
-        c.strokeStyle='#57564d53';c.lineWidth=.035;
+        wornConcrete(c,dx,dz);
+        c.strokeStyle='#57564d7a';c.lineWidth=.035;
         for(let q=-dx/2+4;q<dx/2;q+=4)line(c,q,-dz/2+1,q,dz/2-1);
         for(let q=-dz/2+3;q<dz/2;q+=3.85)line(c,-dx/2+.65,q,dx/2-.65,q);
         for(let i=0;i<230;i++){
@@ -244,10 +260,26 @@ export function buildSports(scene, block, mark) {
       }
     });
   }
-  function stand(x, z, small) {
+  function stand(x, z, small, tablesZ=z) {
     const red = 0xb95846, plaster = 0xe8aa99, steel = 0x59646b, gray = 0xb9b4a9;
     const b = (u, y, v, w, h, d, col) => box(x+u, y, z+v, w, h, d, col);
-    block(x,z,6.25,26.5);
+    block(modeled?x-1.24:x,z,modeled?6.6:6.25,26.5,modeled?12.9:17);
+    for(const sign of sides){
+      for (let i = 0; i < 7; i++) {
+        const pz = (15.95+i*4.38)*sign;
+        block(x+1.55,tablesZ+pz,2.74,1.52,1.15);
+        const t=(u,y,v,w,h,d,col)=>b(u,y,v+tablesZ-z,w,h,d,col);
+        t(1.55, 0.73, pz, 2.74, 0.08, 1.525, 0x27539c);
+        t(1.55, 0.85, pz, 0.035, 0.16, 1.65, 0x4e505e);
+        t(1.55, 0.932, pz, 0.038, 0.018, 1.65, white);
+        t(1.55, 0.775, pz, 2.74, 0.012, 0.025, white);
+        for (const s of sides) {
+          t(1.55, 0.775, pz+0.75*s, 2.74, 0.012, 0.025, white);
+          for (const u of sides) t(1.55+u, 0.355, pz+s*0.57, 0.075, 0.71, 0.075, steel);
+        }
+      }
+    }
+    if(modeled)return;
     b(0, 1.48, 0, 6.25, 2.96, 23, red);
     b(0, 3, 0, 6.5, 0.16, 23.3, gray);
     b(-3, 4.97, 0, 0.26, 3.9, 23, plaster);
@@ -271,18 +303,7 @@ export function buildSports(scene, block, mark) {
       beam(x+3.44, 1, z+sign*13.3, x-1.49, 3.92, z+sign*13.3, 0.058, steel);
       for (let i = 0; i <= 17; i++) b(3.44-0.29*i, 0.58+i*3.08/18, sign*13.3, 0.033, 0.94, 0.033, steel);
       for (let i = 0; i < 3; i++) b(-2.84, 5.18+i*0.62, sign*9.6, 0.1, 0.16, 2.9, 0x559bc1);
-      for (let i = 0; i < 7; i++) {
-        const pz = (15.95+i*4.38)*sign;
-        block(x+1.55,z+pz,2.74,1.52);
-        b(1.55, 0.73, pz, 2.74, 0.08, 1.525, 0x27539c);
-        b(1.55, 0.85, pz, 0.035, 0.16, 1.65, 0x4e505e);
-        b(1.55, 0.932, pz, 0.038, 0.018, 1.65, white);
-        b(1.55, 0.775, pz, 2.74, 0.012, 0.025, white);
-        for (const s of sides) {
-          b(1.55, 0.775, pz+0.75*s, 2.74, 0.012, 0.025, white);
-          for (const t of sides) b(1.55+t, 0.355, pz+s*0.57, 0.075, 0.71, 0.075, steel);
-        }
-      }
+
     }
     for (let i = 0; i < 6; i++) {
       b(1.35-i*0.742, 3.08+0.15*(i+1), 0, 0.742, 0.30*(i+1), 17, gray);
@@ -318,10 +339,11 @@ export function buildSports(scene, block, mark) {
   // Amap imagery: the only oval inside the listed campus boundary.
   const trackX = -217.5, trackZ = -98;
   pavement(group, '田径场', trackX, trackZ, 94, 178, c => track(c, false));
-  for (const side of sides) goal(trackX, trackZ+side*52.5, side, false);
-  stand(-267.6, trackZ, false);
+  for (const side of sides) goal(trackX-2.1,trackZ+4+side*56, side, false);
+  stand(-267.6,trackZ+5.5,false,trackZ);
   // Hard courts immediately north of the track. Individual lines are schematic.
-  courts(-220, -226, 102, 59, 5, false);
+  courts(-220,-226,102,59,6,false);
+  delete group.userData.surfaceSet;
   // Grated drains flush to the old concrete; training equipment is not permanent.
   for(let i=0;i<9;i++){
     const x=-264+i*10.4,z=-197.8;
@@ -357,15 +379,21 @@ export function buildSports(scene, block, mark) {
     const top=fenceHeight-surface, post=0x356d4d, rail=0x487e59;
     for(let i=0;i<=n;i++){
       const p=x+dx*i/n,t=z+dz*i/n;
-      box(p,.15,t,.27,.30,.27,0x9b9f93);
-      box(p,top/2,t,.084,top,.084,post,yaw);
-      box(p,top-.006,t,.103,.045,.103,0x5d8b67,yaw);
-      for(const h of [.28,1.44,top-.12])box(p,h,t,.11,.039,.11,0x376849,yaw);
+      if(!modeled){
+        box(p,.15,t,.27,.30,.27,0x9b9f93);
+        box(p,top/2,t,.084,top,.084,post,yaw);
+        box(p,top-.006,t,.103,.045,.103,0x5d8b67,yaw);
+        for(const h of [.28,1.44,top-.12])box(p,h,t,.11,.039,.11,0x376849,yaw);
+      }
       if(i===n)continue;
       const cx=p+dx/(n*2),cz=t+dz/(n*2);
-      for(const h of [.28,1.44,top-.12])box(cx,h,cz,w,.041,.046,rail,yaw);
-      if(base)box(cx,.072,cz,w,.144,.19,0x9c9f91,yaw);
-      object.position.set(cx,1.54+surface,cz);object.scale.set(w-.052,2.55,1);
+      if(!modeled){
+        for(const h of [.28,1.44,top-.12])box(cx,h,cz,w,.041,.046,rail,yaw);
+        if(base)box(cx,.072,cz,w,.144,.19,0x9c9f91,yaw);
+      }
+      const height=modeled?(base?2.73:2.84):2.55;
+      object.position.set(cx,modeled?(base?1.58:1.55):1.54+surface,cz);
+      object.scale.set(w-.052,height,1);
       object.quaternion.copy(yaw);object.updateMatrix();
       fenceBatch.push(object.matrix.clone());
     }
@@ -374,7 +402,53 @@ export function buildSports(scene, block, mark) {
     if(base)mark(mx,mz,bw,bd,'fence');
   }
   for(const run of meshRuns)fence(...run);
-  fence(-258,-255.7,-174.8,-255.7,false);
+  fence(-269,-255.7,-168,-255.7,false);
+  // DS 03: inward opening leaves keep the walk from the library unobstructed.
+  for(const s of sides){
+    const z=courtGate+2.36*s;
+    fence(-168,courtGate+29.55*s,-168,z);
+    fence(-168,z,-170.15,z-s*.43,false);
+    if(modeled)continue;
+    box(-168,1.59,z,.15,3.18,.15,0x2e5342);
+    box(-169.07,2.81,z-s*.215,2.24,.084,.073,0x294d3c,new THREE.Quaternion().setFromAxisAngle(up,-s*.197));
+  }
+  if(modeled)block(-169.16,-221.94,.62,.60,1.10);
+  // A low wall with painted runners and cyclists on the far side of the courts.
+  const mural=new THREE.MeshLambertMaterial({map:canvasMap(1536,192,c=>{
+    c.fillStyle='#c8bda9';c.fillRect(0,0,1536,192);
+    c.lineCap='round';c.strokeStyle=c.fillStyle='#414842';
+    for(let i=0;i<8;i++){
+      const x=95+i*192;
+      c.save();c.translate(x,8);c.scale(i%2?-1:1,1);
+      const stroke=(width,...pts)=>{
+        c.lineWidth=width;c.beginPath();for(const [u,y] of pts)c.lineTo(u,y);c.stroke();
+      };
+      const circle=(u,y,r,solid=true)=>{
+        c.beginPath();c.arc(u,y,r,0,TAU);if(solid)c.fill();else c.stroke();
+      };
+      if(i%3===0){
+        stroke(4,[-47,131],[-11,91],[7,132],[-47,131],[7,132],[40,89],[-11,91]);
+        stroke(4,[52,131],[38,79],[29,78]);circle(-47,131,29,false);circle(52,131,29,false);
+        circle(24,39,11);stroke(20,[-14,87],[-3,64],[13,54]);
+        stroke(9,[10,54],[24,76],[38,81]);stroke(12,[-12,86],[17,99],[3,137]);
+      }else{
+        const lift=i%3===1;
+        circle(14,33,12);stroke(22,[7,54],[-6,89]);
+        stroke(11,[7,56],[30,lift?38:75],[51,lift?22:49]);stroke(11,[4,54],[-26,62],[-39,89]);
+        stroke(15,[-6,89],[27,103],[45,145],[56,146]);stroke(14,[-6,89],[-31,127],[-69,112]);
+        if(lift)circle(65,15,14);
+      }
+      c.restore();
+    }
+  })});
+  box(-271.4,1.28,-226,.29,2.56,56,0xc8bda9);
+  block(-271.4,-226,.29,56,2.7);
+  const panelGeo=new THREE.PlaneGeometry(18.4,2.35);
+  for(const dz of [-18.5,0,18.5]){
+    const panel=new THREE.Mesh(panelGeo,mural);
+    panel.position.set(-271.24,1.45,-226+dz);panel.rotation.y=PI/2;
+    panel.receiveShadow=true;group.add(panel);
+  }
   const net=new THREE.InstancedMesh(netGeo,netMats,fenceBatch.length);
   net.name='绿色菱形围网';
   for(let i=0;i<fenceBatch.length;i++)net.setMatrixAt(i,fenceBatch[i]);
@@ -383,7 +457,7 @@ export function buildSports(scene, block, mark) {
 
   // The school-lane side has a narrow, grated drain and a red track apron.
   // Taller jambs mark the two openings; nothing spans the footpath.
-  for(const {z,width} of fieldAccess){
+  if(!modeled)for(const {z,width} of fieldAccess){
     for(const side of sides){
       const end=z+side*(width/2);
       box(eastFence,1.56,end,.17,3.14,.17,0x346447);

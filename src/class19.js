@@ -48,7 +48,10 @@ function teachingArea(box,plank,obstacle,walkSurface){
 
 // Local +X points from the board toward the back of the room. The corridor
 // is on the viewer's right when seated. No faces, names or exam slips.
-export function furnish19({k,box,plank,cyl,print,obstacle,walkSurface,arrange,rand,text,matte,shaded,wood,addSeat,blockSight}){
+export function furnish19({k,useModel=false,box,plank,cyl,print,obstacle,walkSurface,arrange,rand,text,matte,shaded,wood,addSeat,blockSight}){
+  // The seeded layout is also the source of selection bounds and occlusion.
+  // Reuse it on both paths, but draw the interactive screen prints only once.
+  if(useModel){box=plank=cyl=()=>{};k={push:()=>{}}}
   const side=PI/2, aluminum=0xcac6b7, blue=0x3466ba;
   const wallPrint=(x,y,z,w,h,res,draw)=>print(x,y,z,w,h,side,res,Math.round(res*h/w),draw);
   const trim=0x9d8b71;
@@ -58,7 +61,10 @@ export function furnish19({k,box,plank,cyl,print,obstacle,walkSurface,arrange,ra
   for(const s of [-1,1]){
     const z=s*1.68;
     box(.394,1.72,z,.07,1.49,1.46,0x383c36);
-    wallPrint(.431,1.72,z,1.426,1.469,512,(c,w,h)=>{
+    // The Blender blackboard carries its own abrasion. Consume the same
+    // streak samples as the canvas path to preserve every selected seat.
+    if(useModel){for(let i=0;i<700*5;i++)rand()}
+    else wallPrint(.431,1.72,z,1.426,1.469,512,(c,w,h)=>{
       const bg=c.createLinearGradient(0,0,w,h);
       bg.addColorStop(0,'#39463e');bg.addColorStop(1,'#293b34');
       c.fillStyle=bg;c.fillRect(0,0,w,h);
@@ -71,7 +77,7 @@ export function furnish19({k,box,plank,cyl,print,obstacle,walkSurface,arrange,ra
     for(let j=0;j<25;j++)box(.419,2.57+.012*j,s*2.18,.006,.004,.16,0x45443d);
   }
   box(.365,1.74,0,.044,1.19,1.92,0x242623);
-  wallPrint(.39,1.744,0,1.846,1.085,512,(c,w,h)=>{
+  if(!useModel)wallPrint(.39,1.744,0,1.846,1.085,512,(c,w,h)=>{
     // Generic classroom display, reconstructed rather than using the photograph.
     const fill=c.createLinearGradient(0,h,w,0);
     fill.addColorStop(0,'#254c78');fill.addColorStop(.45,'#4283be');fill.addColorStop(1,'#88bdd4');
@@ -120,7 +126,7 @@ export function furnish19({k,box,plank,cyl,print,obstacle,walkSurface,arrange,ra
     for(let j=0;j<2;j++)box(.278,1.449,z+j*.046,.009,.025,.009,0x6d695c);
   }
   const wire=new T.CatmullRomCurve3([v(.29,1.43,-3.53),v(.46,1.19,-3.35),v(.56,1.09,-2.91),v(.35,1.2,-2.41)]);
-  k.push(new T.TubeGeometry(wire,16,.009,6),matte,0,0,0,1,1,1,0x564f46,0,false);
+  if(!useModel)k.push(new T.TubeGeometry(wire,16,.009,6),matte,0,0,0,1,1,1,0x564f46,0,false);
   for(const z of [-.876,.876]){
     for(const dir of [-1,1])cyl(.88,3.373,z+dir*.61,.007,.42,0xc9c2b3);
     box(.88,3.174,z,.153,.062,1.633,0xeae6d7);
@@ -138,8 +144,8 @@ export function furnish19({k,box,plank,cyl,print,obstacle,walkSurface,arrange,ra
   }
   stool(.61,2.84,.814,aluminum);obstacle(.61,2.84,.37,.38);
   stool(.645,-3.962,.467,0xa46538);obstacle(.645,-3.962,.38,.38);
-  const rim=shaded(new RoundedBoxGeometry(.5,.055,.709,2,.024));
-  const top=shaded(new RoundedBoxGeometry(.469,.02,.675,2,.009));
+  const rim=!useModel&&shaded(new RoundedBoxGeometry(.5,.055,.709,2,.024));
+  const top=!useModel&&shaded(new RoundedBoxGeometry(.469,.02,.675,2,.009));
   function desk(x,z,row){
     const steel=rand()>.5?0xabaea4:0xb3b3a7;
     k.push(rim,matte,x,.759,z,1,1,1,blue,0,false);

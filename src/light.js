@@ -1,7 +1,7 @@
 import * as T from 'three';
 
 const times=[
-  {title:'晴日',zenith:0x3689cf,haze:0xdff3ff,sky:0xd2e5ff,ground:0xffedda,skyPower:1.48,color:0xfff2dc,intensity:2.9,sun:[-422,385,245],fog:0xc3d6e7,density:.00138},
+  {title:'晴日',zenith:0x608abe,haze:0xe2eaf1,sky:0xd1e3fb,ground:0xe7dcd0,skyPower:1.37,color:0xfff4e4,intensity:3.01,sun:[-422,385,245],fog:0xbfd4e3,density:.00114},
   {title:'日落',zenith:0x786fac,haze:0xffb57b,sky:0xe1d9fa,ground:0xffbfa1,skyPower:1.37,color:0xffb164,intensity:3.18,sun:[-540,170,-125],fog:0xf5be99,density:.00194},
   {title:'晚自习',zenith:0x0b1435,haze:0x516386,sky:0x94b7fb,ground:0x968eaf,skyPower:.67,color:0xb7d8ff,intensity:.4,sun:[-260,350,170],fog:0x29334f,density:.00243}
 ];
@@ -13,7 +13,7 @@ export function lighting(scene,renderer,world,compact){
   sun.shadow.mapSize.setScalar(compact?2048:4096);
   Object.assign(sun.shadow.camera,{left:-368,right:368,top:351,bottom:-351,near:10,far:1200});
   sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.bias=-.00008;sun.shadow.normalBias=.115;
+  sun.shadow.bias=compact?-.000085:-.000047;sun.shadow.normalBias=compact?.12:.071;
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
   const uniforms={topColor:{value:new T.Color()},lowColor:{value:new T.Color()},sunDir:{value:new T.Vector3()},night:{value:0}};
@@ -35,9 +35,9 @@ export function lighting(scene,renderer,world,compact){
       vec3 color=mix(lowColor,topColor,pow(smoothstep(-.02,.65,h),.57));
       vec2 p=dir.xz/(h+.025)*2.4;
       float cloud=.55*noise(p)+.26*noise(2.2*p)+.13*noise(5.*p)+.06*noise(14.*p);
-      color=mix(color,vec3(1.,.98,.95),smoothstep(.51,.84,cloud)*.67*smoothstep(0.,.18,h)*(1.-night));
+      color=mix(color,vec3(1.,.98,.95),smoothstep(.36,.87,cloud)*.74*smoothstep(0.,.18,h)*(1.-night));
       float d=max(dot(dir,sunDir),0.);
-      color+=vec3(1.,.84,.58)*(smoothstep(.99962,.9998,d)+.45*pow(d,25.))*(1.-night);
+      color+=vec3(1.,.84,.58)*(smoothstep(.99988,.99996,d)+.38*pow(d,19.)+.35*pow(d,640.))*(1.-night);
       gl_FragColor=vec4(color,1.);
       #include <colorspace_fragment>
     }`

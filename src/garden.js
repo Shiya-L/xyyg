@@ -1,3 +1,4 @@
+import {canvasMap} from './kit.js';
 import * as THREE from 'three';
 
 const TAU = Math.PI * 2;
@@ -107,11 +108,55 @@ function foliage(n, profile, rough, seed, clipped = false) {
   return g;
 }
 
+// A shared cutout atlas per leaf shape. Each spray has its own twig and
+// individual leaf silhouettes; transparent gaps are real, not green polygons.
+function sprayMap(kind) {
+  const r=randomAt(kind==='pine'?103:kind==='willow'?153:51,-121);
+  return canvasMap(256,256,c=>{
+    const point=(x,y,a,d)=>[x+Math.cos(a)*d,y+Math.sin(a)*d];
+    const lines=(a,b,w,color)=>{
+      c.strokeStyle=color;c.lineWidth=w;c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke();
+    };
+    const leaf=(x,y,a,size,width)=>{
+      const tint=Math.round(170+r()*85);
+      const front=point(x,y,a,size),left=point(x,y,a-Math.PI/2,width),right=point(x,y,a+Math.PI/2,width);
+      c.fillStyle='rgb('+tint+','+tint+','+Math.round(tint*.94)+')';
+      c.beginPath();c.moveTo(...point(x,y,a+Math.PI,size));
+      c.quadraticCurveTo(...left,...front);c.quadraticCurveTo(...right,...point(x,y,a+Math.PI,size));c.fill();
+      if(kind!=='pine')lines([x,y],front,.60,'rgba(79,89,46,.34)');
+    };
+    const mid=kind==='willow'?113:133;
+    lines([9,mid+8],[239,mid-7],1.8,'#8f8c6b');
+    for(let i=0;i<13;i++){
+      const t=i/12,x=29+197*t,y=mid+5-12*t;
+      for(const side of [-1,1]){
+        const a=kind==='willow' ? side*(.58+.32*r()) : side*(.66+.66*r());
+        const reach=(25+72*Math.sin(Math.PI*(.13+.81*t)))*(.71+r()*.44);
+        const tip=point(x,y,a,reach);
+        lines([x,y],tip,1.05,'#908d68');
+        const count=kind==='pine'?14:kind==='willow'?9:8;
+        for(let j=0;j<count;j++){
+          const frac=(j+.65)/(count+.2);
+          const px=x+(tip[0]-x)*frac+(r()-.5)*8,py=y+(tip[1]-y)*frac+(r()-.5)*11;
+          if(kind==='pine'){
+            for(const n of [-1,1])leaf(px,py,a+n*(.44+r()*.39),8+12*r(),.85+r()*2.05);
+          }else{
+            const length=kind==='willow'?9+9*r():8+7*r();
+            leaf(px,py,a+(j%2?-1:1)*(.6+r()*.4),length,
+              kind==='willow'?2.8+r()*2:4.4+r()*5.6);
+          }
+        }
+      }
+    }
+  });
+}
 const palette = {
-  broad: [0x659744, 0x84a347, 0x699f53, 0x50915a, 0x8da949, 0x5f9144],
+  evergreen: [0x304f35,0x415d32,0x3a532d,0x4a6736],
+  broad: [0x567d3d, 0x648340, 0x4e743e, 0x416c45, 0x768b43, 0x527a3a],
   poplar: [0x80a843, 0x6da04d, 0x94ae4a, 0x70a454],
   pine: [0x39785b, 0x3f7850, 0x4b875e, 0x397968],
-  willow: [0x91b64c, 0x83ac57, 0x9abc59]
+  willow: [0x739443, 0x7ca24e, 0x85aa52],
+  sapling: [0x64835b, 0x798e50, 0x57784e, 0x6c8b50]
 };
 
 export function createGarden(scene) {
@@ -122,12 +167,21 @@ export function createGarden(scene) {
   function batch(name, geometry, material = solid) {
     batches.set(name, {geometry, material, matrices: [], colors: []});
   }
-  batch('crown', foliage(7, [[0,0],[.21,.38],[.49,.5],[.82,.39],[1,0]], .47, 3), green);
-  batch('bud', foliage(5, [[0,0],[.34,.48],[.73,.4],[1,0]], .53, 5), green);
-  batch('pine', foliage(12, [[0,0],[.16,.49],[.43,.36],[1,0]], .51, 11), green);
-  batch('frond', foliage(3, [[0,0,.11],[.36,.26,.08],[.77,.5,0],[1,0,-.54]], .35, 9), green);
   batch('hedge', foliage(16, [[0,0],[.02,.43],[.19,.49],[.84,.49],[.96,.43],[1,0]], .065, 8, true), green);
-  batch('bark', new THREE.CylinderGeometry(.29, .5, 1, 5, 1, true));
+  const card=new THREE.PlaneGeometry();
+  for(const kind of ['broad','pine','willow'])batch('leaf-'+kind,card,
+    new THREE.MeshLambertMaterial({map:sprayMap(kind),alphaTest:.27,side:THREE.DoubleSide}));
+  const bark=new THREE.MeshLambertMaterial({map:canvasMap(192,384,(c,w,h)=>{
+    const r=randomAt(543,297);
+    c.fillStyle='#efede7';c.fillRect(0,0,w,h);
+    for(let i=0;i<1200;i++){
+      const x=r()*w,y=r()*h,t=2+r()*29;
+      c.strokeStyle=i%3?'#6e655e48':'#ffffffe0';c.lineWidth=.27+r()*2;
+      c.beginPath();c.moveTo(x,y);
+      c.quadraticCurveTo(x-1.5,y+t*.65,x+r()*3,y+t);c.stroke();
+    }
+  })});
+  batch('bark', new THREE.CylinderGeometry(.28,.5,1,8,1,true),bark);
   batch('slat', new THREE.BoxGeometry());
   batch('tube', new THREE.CylinderGeometry(.5, .5, 1, 8));
   batch('post', new THREE.CylinderGeometry(.27, .5, 1, 9));
@@ -152,83 +206,133 @@ export function createGarden(scene) {
       new THREE.Quaternion().setFromUnitVectors(Y, v.normalize()));
   }
 
-  function tree(x, z, height = 10, kind = 'broad') {
-    const r = randomAt(x, z), h = Math.max(height, .5);
-    const colors = palette[kind] || palette.broad;
-    const color = new THREE.Color(colors[Math.floor(r() * colors.length)]);
-    const shade = (k) => color.clone().multiplyScalar(k * (.86 + r() * .28));
-    const wood = new THREE.Color(kind === 'poplar' ? 0x907e62 : 0x75523d).multiplyScalar(.69 + r() * .41);
-    const base = vec(x, -.04, z), phase = TAU * r();
-    const floor = Math.min(h * .55, Math.max(2.45, h * .29));
-    const span = h - floor;
-    const point = (a, d, y) => vec(x + Math.cos(a) * d, y, z + Math.sin(a) * d);
-    const node = point(phase, h * .022, floor * .83);
-    const stem = (p, q, d) => beam('bark', p, q, d * h, wood);
-    const clump = (p, width, tall, k, name = 'crown') =>
-      place(name, p, vec(width, tall, width * (.75 + .31 * r())), shade(k), TAU * r());
-    if (kind === 'pine') {
-      stem(base, point(phase, 0, h * .94), .038);
-      for (let i = 0; i < 7; i++) {
-        const y = floor + span * i * .128;
-        const depth = Math.min(span * .43, h - y);
-        const width = h * (.445 - i * .05) * (.93 + .14 * r());
-        clump(vec(x, y + depth / 2, z), width, depth, .77 + i * .068, 'pine');
+  function tree(x,z,height=10,kind='broad'){
+    const r=randomAt(x,z),h=Math.max(height,.5);
+    const colors=palette[kind]||palette.broad, color=new THREE.Color(colors[Math.floor(r()*colors.length)]);
+    const wood=new THREE.Color(kind==='poplar'?0x958372:kind==='pine'?0x775747:0x785943).multiplyScalar(.76+r()*.28);
+    const phase=TAU*r(), leafStyle=kind==='pine'||kind==='willow'?kind:'broad';
+    const point=(a,d,y)=>vec(x+Math.cos(a)*d*h,y*h,z+Math.sin(a)*d*h);
+    const stem=(p,q,d,tint=wood)=>beam('bark',p,q,d*h,tint);
+    const shift=phase+.47,lean=.021+r()*.038;
+    const spine=y=>point(shift,lean*y*y,y);
+    const base=vec(x,-.04,z);
+    const crownBase=kind==='poplar'?.34:kind==='pine'?.28:kind==='sapling'?.38:.29;
+    const trunkWidth=kind==='willow'?.075:kind==='poplar'?.047:kind==='sapling'?.037:.062;
+    const fork=spine(crownBase);
+    if(h>7&&kind!=='pine'){
+      const painted=base.clone().lerp(fork,Math.min(.7,1.12/(fork.y-base.y)));
+      stem(base,painted,trunkWidth,0xd8d1bc);
+      stem(painted,fork,trunkWidth*.76);
+    }else stem(base,fork,trunkWidth);
+    stem(fork,spine(.53),trunkWidth*.62);
+    stem(spine(.53),spine(.73),trunkWidth*.43);
+    stem(spine(.73),spine(.9),trunkWidth*.29);
+    stem(spine(.9),spine(.977),trunkWidth*.17);
+
+    function packet(p,a,w,t,brightness,tilt=0,cards=3){
+      const name='leaf-'+leafStyle;
+      for(let n=0;n<cards;n++){
+        const yaw=-a+(n-1)*.60+(r()-.5)*.30;
+        const roll=tilt+(r()-.5)*.34;
+        const pitch=[.11,1.02,-.81][n]+(r()-.5)*.48;
+        const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch,yaw,roll,'YXZ'));
+        const center=p.clone().add(vec((r()-.5)*h*w*.15,(r()-.5)*h*t*.19,(r()-.5)*h*w*.15));
+        place(name,center,vec(w*h*(.89+r()*.23),t*h*(.89+r()*.23),1),
+          color.clone().multiplyScalar(brightness*(.88+r()*.26)),q);
       }
-      return;
     }
-    if (kind === 'poplar') {
-      stem(base, point(phase, h * .012, h * .89), .037);
-      for (let i = 0; i < 7; i++) {
-        const a = phase + 2.4 * i, t = i / 6;
-        const p = point(a, h * (.083 - .047 * t), floor + span * (.24 + t * .48));
-        stem(point(phase, .006 * h, p.y - span * .27), p, .012);
-        clump(p, h * (.16 + r() * .065), span * (.38 + .12 * r()), .79 + .32 * t);
-      }
-      clump(point(phase, h * .018, h - span * .155), h * .155, span * .31, 1.18);
-      return;
-    }
-    stem(base, node, kind === 'willow' ? .064 : .053);
-    const fork = point(phase + 1.3, h * .041, floor + span * .25);
-    stem(node, fork, .036);
-    if (kind === 'willow') {
-      clump(point(phase, h * .034, h - span * .24), h * .48, span * .48, 1.12);
-      for (let i = 0; i < 6; i++) {
-        const a = phase + TAU * i / 6;
-        const p = point(a, h * (.18 + .055 * r()), floor + span * (.53 + .17 * r()));
-        stem(i % 2 ? node : fork, p, .022);
-        clump(p, h * .33, span * .45, .88);
-        for (let j = -1; j <= 1; j++) {
-          const angle = a + j * .335;
-          const y0 = floor + span * r() * .31;
-          const y1 = p.y + .04 * h;
-          const mid = point(angle, (.27 + r() * .065) * h, (y0 + y1) * .5);
-          place('frond', mid, vec(h * .155, y1 - y0, h * .18), shade(.88 + r() * .3), -angle);
+
+    if(kind==='pine'){
+      for(let i=0;i<6;i++){
+        const y=.35+i*.102,reach=(.245-i*.033)*(.88+r()*.19),count=i<3?5:4;
+        for(let j=0;j<count;j++){
+          const a=phase+i*1.31+j*TAU/count+(r()-.5)*.28;
+          const root=spine(y-.022),knee=point(a,reach*.58,y-.035+r()*.027);
+          const end=point(a+.06,reach,y+.039+r()*.02);
+          stem(root,knee,.019-i*.0019);stem(knee,end,.008-i*.0008);
+          packet(end,a,reach*1.1+.028,.105,.89+i*.053,.12,2);
+          if(i<4){
+            const branch=point(a-.36,reach*.77,y+.069);
+            stem(knee,branch,.0051);
+            packet(branch,a-.40,reach*.91+.021,.091,1.0+i*.047,.22,2);
+          }
         }
       }
+      packet(spine(.946),phase,.12,.112,1.12,.29);
       return;
     }
-    const spread = h * (.86 + .22 * r());
-    clump(point(phase, .034 * h, h - span * .285), spread * .5, span * .57, 1.15);
-    for (let i = 0; i < 6; i++) {
-      const a = phase + i * TAU / 6 + .36 * r();
-      const y = floor + span * (.31 + i * .062 + r() * .095);
-      const p = point(a, spread * (.165 + r() * .083), y);
-      const root = i < 3 ? node : fork;
-      stem(root, p, .019 + r() * .009);
-      clump(p, spread * (.315 + .12 * r()), span * (.41 + .19 * r()), .79 + i * .055);
-      const j = a + .41;
-      const end = point(j, spread * (.245 + r() * .054), y + span * (r() - .45) * .28);
-      if (i % 2 === 0) stem(p.clone().lerp(root, .41), end, .013);
-      clump(end, spread * .22, span * (.235 + r() * .18), .84 + i * .065, 'bud');
+
+    if(kind==='willow'){
+      for(let i=0;i<7;i++){
+        const a=phase+i*TAU/7+(r()-.5)*.37;
+        const top=.66+r()*.10, reach=.24+r()*.075;
+        const knot=point(a-.14,reach*.48,top-.18),arch=point(a,reach,top);
+        const droop=point(a+.14,reach*1.12,top-.18-r()*.065);
+        stem(spine(.32+i*.023),knot,.029);stem(knot,arch,.017);stem(arch,droop,.0085);
+        packet(arch,a,.23,.17,1.10,.26);
+        for(let j=-1;j<=1;j++){
+          const u=a+j*.29, end=point(u,reach*(1.025+r()*.22),Math.max(.29,top-.30-r()*.14));
+          const origin=point(u,reach*.94,top-.046);
+          const bend=origin.clone().lerp(end,.56);
+          stem(arch,origin,.005);stem(origin,bend,.004);stem(bend,end,.0029);
+          packet(bend,u,.18,.111,1.0-r()*.16,-1.22,2);
+          packet(end,u+.11,.166,.095,.96,-1.37,2);
+        }
+      }
+      for(let i=0;i<4;i++)packet(point(phase+i*1.55,.12,.82+i*.022),phase+i*1.55,.25,.176,1.12,.30);
+      return;
+    }
+
+    const narrow=kind==='poplar', sapling=kind==='sapling', boughs=narrow?9:sapling?6:8;
+    for(let i=0;i<boughs;i++){
+      const f=i/(boughs-1),a=phase+2.40*i+(r()-.5)*.24;
+      const start=crownBase-.019+f*(narrow?.47:.37)+(r()-.5)*.043;
+      const reach=(narrow?.116:sapling?.235:.265)*(1-.48*f)*(.85+.3*r());
+      const rise=(narrow?.145:.14)+f*.035;
+      const knee=point(a-.12,reach*.56,start+rise*.56);
+      const tips=[];
+      for(const dir of [-1,1]){
+        const u=a+dir*(.23+.21*r());
+        tips.push([point(u,reach*(.85+.21*r()),start+rise+r()*.07),u]);
+      }
+      stem(spine(start),knee,narrow?.012:.027*(1-f*.51));
+      for(const [end,u] of tips){
+        stem(knee,end,narrow?.0068:.010*(1-f*.42));
+        const twig=point(u+.22,reach*(1.15+.10*r()),end.y/h+.038+r()*.043);
+        stem(end,twig,narrow?.0038:.0055);
+        const thick=(narrow?.155:sapling?.282:.293)*(.90+r()*.22)*(1-f*.20);
+        packet(end,u,thick,thick*(narrow?1.31:.81),.86+f*.26,.22);
+        if(i%2===0)packet(twig,u+.22,thick*.72,thick*.58,1.11,.34,2);
+      }
+    }
+    for(let i=0;i<3;i++){
+      const a=phase+i*2.4,top=point(a,narrow?.037:.084,.88+i*.025);
+      stem(spine(.80),top,.008);
+      packet(top,a,narrow?.127:.226,narrow?.154:.153,1.16,.25);
+    }
+    if(kind==='evergreen'){
+      // Fill the crown around the leader and the shaded lower branches.
+      for(let i=0;i<14;i++){
+        const a=phase+i*2.4,f=i/14;
+        packet(point(a,.164*(1-f*.75),.405+f*.54),a,.33,.285,.72+.43*f,.29);
+      }
+      packet(spine(.94),phase,.26,.21,1.16);
     }
   }
 
-  function hedge(x, z, w, d, h = 1) {
+  function hedge(x, z, w, d, h = 1, tint=0x67923f) {
     const r = randomAt(x, z), nx = Math.ceil(w / 3.5), nz = Math.ceil(d / 3.5);
     for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) {
       const p = vec(x - w / 2 + (a + .5) * w / nx, h / 2, z - d / 2 + (b + .5) * d / nz);
       const size = vec(w / nx * 1.04, h * (.97 + .06 * r()), d / nz * 1.04);
-      place('hedge', p, size, new THREE.Color(0x67923f).multiplyScalar(.89 + .19 * r()));
+      place('hedge', p, size, new THREE.Color(tint).multiplyScalar(.89 + .19 * r()));
+      if(tint!==0x67923f){
+        for(let i=0;i<8;i++){
+          const xx=p.x+size.x*((i+.5)/8-.5);
+          for(const y of [.35,.86])place('leaf-broad',vec(xx,h*y,p.z+size.z*.48),
+            vec(size.x*.32,h*.72,1),new THREE.Color(tint).multiplyScalar(.93+r()*.55),r()-.5);
+        }
+      }
     }
   }
 
@@ -268,11 +372,15 @@ export function createGarden(scene) {
       if (!matrices.length) continue;
       const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
       mesh.name = 'garden/' + name;
-      mesh.castShadow = mesh.receiveShadow = true;
+      // The directional map is static. Let perforated sprays imprint
+      // mottled shade on roads; omit distant cutouts on touch devices.
+      mesh.castShadow = !name.startsWith('leaf-')||!window.matchMedia('(pointer: coarse)').matches;
+      mesh.receiveShadow = true;
       matrices.forEach((m, i) => {
         mesh.setMatrixAt(i, m);
         mesh.setColorAt(i, colors[i]);
       });
+      mesh.computeBoundingSphere();
       scene.add(mesh);
       matrices.length = colors.length = 0;
     }

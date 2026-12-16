@@ -25,7 +25,7 @@ function woodTexture(c) {
   }
 }
 
-function floorTexture(c,arrange) {
+function floorTexture(c,arrange,modeled) {
   const r = seeded();
   c.fillStyle = '#a9a89e'; c.fillRect(0, 0, 1152, 1104);
   for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) {
@@ -52,7 +52,14 @@ function floorTexture(c,arrange) {
     c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore();
   }
   arrange((x, z) => {
-    shade(x, z, .83, .67, .48); shade(x + .53, z, .54, .48, .33);
+    shade(x, z, .83, .67, modeled?.57:.48); shade(x + .53, z, .54, .48, modeled?.43:.33);
+    if(modeled){
+      for(const side of [-1,1]){
+        shade(x,z+.312*side,.37,.105,.56);
+        shade(x+.51,z+.156*side,.32,.078,.32);
+        for(const d of [-1,1])shade(x+.218*d,z+.312*side,.087,.063,.76);
+      }
+    }
     for (const a of [-.19,.19,.39,.69]) for (const b of [-1,1])
       shade(x + a, z + b * (a < .3 ? .29 : .18), .095, .09, .52);
   });
@@ -172,7 +179,8 @@ function shaded(geometry) {
   return geometry;
 }
 
-export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=[],seatRooms=[]) {
+export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=[],seatRooms=[],useModel=false) {
+  useModel=!!(special&&useModel);
   const scale=depth/11.5, base=special?0xfffcf3:wallBase, edge=special?0xe6dbca:trim;
   const arrange=add=>seats(add,special);
   const group = new T.Group();
@@ -202,7 +210,7 @@ export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=
   const cyl = (x,y,z,r,h,col) => k.push(tube,matte,x,y,z,r,h,r,col,0,false);
   const print = (x,y,z,w,h,yaw,pw,ph,draw) => k.panel(x,y,z,w,h,yaw,
     new T.MeshBasicMaterial({map:canvasMap(pw,ph,draw), alphaTest:.5}));
-  k.slab(6,0,12,11.5,0xffffff,.002,0,new T.MeshBasicMaterial({map:canvasMap(1152,1104,c=>floorTexture(c,arrange))}));
+  k.slab(6,0,12,11.5,0xffffff,.002,0,new T.MeshBasicMaterial({map:canvasMap(1152,1104,c=>floorTexture(c,arrange,useModel))}));
   k.box(6,H-.044,0,12,.088,11.5,0xeee9db);
   box(6,H-.095,0,11.94,.024,11.43,0xfff9ec);
   for (const x of [2.15,6,9.85]) box(x,3.52,0,.24,.17,11.36,walls);
@@ -260,6 +268,8 @@ export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=
   let last=.18;
   for (const x of south) {
     wall(last,x-1.6,1); windowBay(x-1.6,x+1.6,1); last=x+1.6;
+    // Preserve the seeded stool locations when the fabric is replaced.
+    if(useModel){for(let i=0;i<14;i++)rand();continue}
     box(x,3.33,5.28,3.7,.037,.042,metal);
     for (const dir of [-1,1]) {
       for (let i=0;i<7;i++) {
@@ -317,7 +327,7 @@ export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=
     }
   }
 
-  if(special) furnish19({k,box,plank,cyl,print,obstacle,walkSurface,arrange,rand,text,matte,shaded,wood,addSeat,blockSight});
+  if(special) furnish19({k,useModel,box,plank,cyl,print,obstacle,walkSurface,arrange,rand,text,matte,shaded,wood,addSeat,blockSight});
   else {
   // Front wall, sliding blackboard, chalk shelf and teacher's desk.
   box(.26,1.82,0,.115,1.69,6.43,0x506765);
@@ -407,12 +417,12 @@ export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=
   });
 
   // Fluorescent tubes hang above the desks, clear of the fans.
-  for(const x of special?[3.8,6.85,9.4]:[1.5,4.1,6.85,9.4]) for(const z of [-3.73,0,3.73]){
+  if(!useModel)for(const x of special?[3.8,6.85,9.4]:[1.5,4.1,6.85,9.4]) for(const z of [-3.73,0,3.73]){
     for(const s of [-1,1]) cyl(x,3.465,z+s*.51,.008,.27,0xa9b6b6);
     box(x,3.32,z,.241,.068,1.353,0xc4d1cc);
     for(const s of [-1,1]) box(x+s*.055,3.269,z,.047,.046,1.28,0xffffff);
   }
-  for(const x of [3.58,7.88]) for(const z of [-1.91,1.91]) {
+  if(!useModel)for(const x of [3.58,7.88]) for(const z of [-1.91,1.91]) {
     cyl(x,3.546,z,.106,.109,0xf0f1e6);
     cyl(x,3.26,z,.026,.5,0xd3dbd2);
     cyl(x,3.025,z,.156,.132,0xe7eddf); cyl(x,2.947,z,.11,.045,0xbacabf);

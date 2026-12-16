@@ -1,14 +1,16 @@
 
 import * as T from 'three';
+import {normalizeSkin,paintUniform} from './walker-skins.js';
 export const JUMP_TIME=.66;
 export const jumpHeight=(t,h=.60)=>4*h*Math.max(0,t)*Math.max(0,1-t);
 
 const materialsByScene=new WeakMap();
-export function makeWalker(scene){
+export function makeWalker(scene,initialSkin='classic'){
+  let currentSkin=normalizeSkin(initialSkin);
   const root=new T.Group();root.name='Blocky Steve';root.visible=false;scene.add(root);
   const skin='#b6815d',hair='#392821',shirt='#28a9b6',pants='#4b55aa',shoe='#4c5263';
   const shades=[.88,.79,1.08,.65,.76,1];
-  function texture(kind,face){
+  function texture(kind,face,side,style){
     const cn=document.createElement('canvas');cn.width=cn.height=16;
     const c=cn.getContext('2d');
     const fill=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
@@ -35,6 +37,8 @@ export function makeWalker(scene){
           tex(3,6,2,1,'#a96750');tex(2,7,4,1,'#6b4333');
         }
       }
+    }else if(style!=='classic'){
+      paintUniform(fill,base,kind,face,side,style,skin);
     }else if(kind==='body'){
       base(shirt,.009);
       tex(0,7,8,1,'#157d8c');
@@ -55,9 +59,22 @@ export function makeWalker(scene){
   }
   let families=materialsByScene.get(scene);
   if(!families){families={};materialsByScene.set(scene,families)}
-  function piece(kind,group,x,y,z,w,h,d){
-    if(!families[kind])families[kind]=shades.map((_,i)=>texture(kind,i));
-    const box=new T.Mesh(new T.BoxGeometry(w,h,d),families[kind]);box.position.set(x,y,z);group.add(box);return box;
+  const clothes=[];
+  function material(kind,side,style){
+    if(kind==='head')style='classic';
+    const key=style+'/'+kind+'/'+(style==='winter'?side:0);
+    return families[key]??=(shades.map((_,i)=>texture(kind,i,side,style)));
+  }
+  function setSkin(value){
+    const style=normalizeSkin(value);
+    if(currentSkin===style)return;
+    currentSkin=style;
+    for(const {box,kind,side} of clothes)box.material=material(kind,side,style);
+  }
+  function piece(kind,group,x,y,z,w,h,d,side=0){
+    const box=new T.Mesh(new T.BoxGeometry(w,h,d),material(kind,side,currentSkin));
+    if(kind!=='head')clothes.push({box,kind,side});
+    box.position.set(x,y,z);group.add(box);return box;
   }
   function joint(x,y,z){const g=new T.Group();g.position.set(x,y,z);root.add(g);return g;}
   piece('head',root,0,1.436,0,.422,.422,.422);
@@ -65,18 +82,18 @@ export function makeWalker(scene){
   const arms=[],legs=[],standingLegs=[],sittingLegs=[];
   for(const sign of [-1,1]){
     const arm=joint(sign*.324,1.218,0),leg=joint(sign*.107,.628,0);
-    piece('arm',arm,0,-.287,0,.213,.61,.220);
-    standingLegs.push(piece('leg',leg,0,-.311,0,.205,.621,.220));
+    piece('arm',arm,0,-.287,0,.213,.61,.220,sign);
+    standingLegs.push(piece('leg',leg,0,-.311,0,.205,.621,.220,sign));
     const bent=new T.Group();leg.add(bent);
-    piece('thigh',bent,0,-.150,0,.205,.304,.220);
+    piece('thigh',bent,0,-.150,0,.205,.304,.220,sign);
     const shin=new T.Group();shin.position.set(0,-.299,0);shin.rotation.x=Math.PI/2;bent.add(shin);
-    piece('leg',shin,0,-.150,0,.205,.315,.220);bent.visible=false;
+    piece('shin',shin,0,-.150,0,.205,.315,.220,sign);bent.visible=false;
     sittingLegs.push(bent);arms.push(arm);legs.push(leg);
   }
   function bend(sitting){
     for(let i=0;i<2;i++){standingLegs[i].visible=!sitting;sittingLegs[i].visible=sitting}
   }
-  return {root,sitPose(){
+  return {root,setSkin,sitPose(){
     bend(true);root.rotation.x=0;
     for(let i=0;i<2;i++){
       arms[i].rotation.set(-.35,0,0);

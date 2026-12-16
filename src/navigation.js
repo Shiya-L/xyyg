@@ -1,13 +1,15 @@
+import {northWall,eastGate,halls,courtGate,entryDisplay} from './site-plan.js';
+const PI=Math.PI;
 // All coordinates are in metres. Looking toward -Z faces the domed building
 // from the plaza. The real campus axis points a little east of map north.
 export const spots=[
-  {name:'校园全景', air:[-48,-133,287,-.426,.42],walk:[-4,-90,0,.105]},
-  {name:'校门（广场入口）', air:[0,-7,63,-.29,.40], walk:[-16,15,-.30,.058],pin:[0,5,0]},
+  {name:'校园全景', air:[10,-112,468,-.155,.84],walk:[-4,-90,0,.105]},
+  {name:'校门（广场入口）', air:[0,1,54,-.095,.159],targetHeight:2.65,walk:[-16,15,-.30,.058],pin:[0,5,0]},
   {name:'中心广场',air:[0,-135,126,-.045,.409],walk:[-3,-97,0,.115],pin:[0,2,-115]},
-  {name:'穹顶主楼',air:[0,-190,88,.216,.235],walk:[7,-148,.13,.25],pin:[0,30,-198]},
+  {name:'行政楼 · 穹顶主楼',air:[0,-190,88,.216,.235],walk:[7,-148,.13,.25],pin:[0,30,-198]},
   {name:'崇文楼',air:[84,-153,70,-1.28,.36],walk:[43,-128,-.80,.46],pin:[59,21,-143]},
-  {name:'图书楼',air:[-96,-221,32,.65,.24],walk:[-81,-201,.58,.32],pin:[-96,22,-226]},
-  {name:'红楼庭院',air:[-99,-80,73,1.51,.39],walk:[-55,-78,1.63,.14],pin:[-95,23,-62]},
+  {name:'图书馆',air:[-96,-221,32,.65,.24],walk:[-81,-201,.58,.32],pin:[-96,22,-226]},
+  {name:'6、7号楼庭院',air:[-99,-80,73,1.51,.39],walk:[-55,-78,1.63,.14],pin:[-95,23,-62]},
   {name:'教室 · 示意',air:[-74,-61,30,2.93,.32],walk:[-69.55,-57.75,Math.PI/2,.02],indoor:true},
   {name:'田径场',air:[-219,-106,172,-.49,.64],walk:[-153.5,-121,Math.PI/2,.018],pin:[-216,2,-96]},
   {name:'藤架长廊',air:[102,-16,63,-.68,.48],walk:[76,-17,-Math.PI/2,.064],pin:[93,5,-17]},
@@ -17,10 +19,29 @@ export const spots=[
   {name:'崇礼楼',air:[105,-91.47,29.13,Math.PI,.334],walk:[106,-81.6,Math.PI,.18],pin:[106,22,-58],galleryHeight:9.65,panBounds:[102.54,107.46,-92.44,-91.11]},
   {name:'探微楼与致理楼',air:[-57,-164.6,52,Math.PI/2,.18],walk:[-23,-164.6,Math.PI/2,.277],pin:[-58,18,-164.6],targetHeight:10.5},
   {name:'教学楼内院',air:[148.94,-81.54,37,1.43,.082],walk:[41.15,-54.5,-.42,.146],pin:[147,14,-81],galleryHeight:13.49,panBounds:[147.78,149.08,-83.35,-79.82]},
+  {name:'学生餐厅',air:[191,-125,25,-1.37,.114],walk:[174,-128,-1.57,.156],pin:[halls.old.x,14,halls.old.z]},
+  {name:'千喜鹤新餐厅',air:[146,-29,16.5,3.05,.04],fov:65,targetHeight:7.7,walk:[145,-43,-2.91,.177],pin:[halls.modern.x,17,halls.modern.z]},
+  {name:'篮球场',air:[-220,courtGate,87,1.22,.63],walk:[-158,courtGate,Math.PI/2,.008],pin:[-220,4,courtGate]},
+  {name:'百年树人石',air:[59,-44,13,-.48,.135],walk:[54,-36,-.23,.06],pin:[59,3,-44],targetHeight:2},
+  {name:'入校大屏',air:[16.6,entryDisplay.z,20.4,.48,.28],walk:entryDisplay.walk,pin:[entryDisplay.x,entryDisplay.top,entryDisplay.z],targetHeight:4.34,fov:57},
+  {name:'崇雅楼',air:[103,-184,69,-1.32,.56],walk:[45,-177,-1.07,.43],pin:[97,23,-184]},
+  {name:'崇新楼',air:[103,-225,69,-1.38,.56],walk:[45,-216,-1.03,.43],pin:[97,23,-225]},
+  {name:'东大门',air:[eastGate,1,48,-.28,.51],walk:[eastGate,14,0,.08],pin:[eastGate,4,1]},
+  {name:'东侧生活区',air:[233,-123,174,-1.08,.87],walk:[176,-165,-1.45,.14],pin:[237,26,-161]},
 ];
-export function mapPosition(i){
-  const pin=spots[i].pin;
-  return pin?[pin[0],pin[2]]:[-72,-50];
+// Label anchors avoid stacking the class and gallery on the same building.
+const titles=[
+  null,[0,6,'学校正门'],[0,-116,'中心广场'],[0,-202,'行政楼'],[109,-144,'3 崇文楼'],
+  [-96,-226,'图书馆'],[-105,-80,'红楼庭院'],[-66,-56,'教室'],[-218,-97,'田径场'],
+  [91,-17,'藤架长廊'],[72,-99,'19班'],[123,-99,'2 崇学楼'],[0,-74,'孔子像'],
+  [109,-58,'1 崇礼楼'],[-91,-164,'探微 · 致理'],[141,-79,'教学内院'],
+  [halls.old.x,halls.old.z,'学生餐厅'],[halls.modern.x,halls.modern.z,'千喜鹤'],
+  [-220,courtGate,'篮球场'],[58,-41,'百年树人'],[entryDisplay.x,entryDisplay.z,'入校大屏'],
+  [109,-184,'4 崇雅楼'],[109,-225,'5 崇新楼'],[eastGate,6,'东大门'],[225,-164,'生活区']
+];
+export const mapFrame={x:-305,z:-291,w:640,d:332};
+export function fromMap(u,v){
+  return [mapFrame.x+u*mapFrame.w,mapFrame.z+v*mapFrame.d];
 }
 export const indexText=i=>String(i+1).padStart(2,'0');
 const shapes={
@@ -39,49 +60,119 @@ const shapes={
 };
 export function icon(name){return '<svg viewBox="0 0 24 24" fill="'+(['pause','play'].includes(name)?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+shapes[name]+'"/></svg>'}
 export function maps(plans,small,large){
+  const {x:left,z:top,w,d}=mapFrame;
   const base=document.createElement('canvas');
-  base.width=1200;base.height=840;
+  base.width=w*3;base.height=d*3;
   const c=base.getContext('2d');
-  c.scale(1.72,1.72);
-  c.fillStyle='#e4ebdd';c.fillRect(0,0,700,500);
-  c.translate(337,451);
-  c.fillStyle='#c0d9ad';c.fillRect(-278,-442,582,443);
-  c.fillStyle='#e4dfc9';c.fillRect(-145,-335,420,309);
-  for(let type of ['road','plaza','field','court','building','red','fence']){
-    c.fillStyle={road:'#fffdf4',plaza:'#fff9e7',field:'#cf8164',court:'#83b3a2',red:'#ca6b4d',building:'#799691',fence:'#447959'}[type];
-    for(let {x,z,w,d,kind} of plans){
-      if(kind!==type)continue;
-      if(type==='field'){
-        c.beginPath();c.roundRect(x-w*.48,z-d*.5,w*.96,d,w*.45);c.fill();
-        c.save();c.fillStyle='#88ae70';c.fillRect(x-w*.34,z-d*.31,w*.68,d*.62);
-        c.strokeStyle='#fbf8e5';c.lineWidth=1.5;c.strokeRect(x-w*.32,z-d*.30,w*.64,d*.60);
-        c.beginPath();c.arc(x,z,8,0,6.29);c.stroke();c.restore();
-      } else if(type==='fence')c.fillRect(x-Math.max(w,1.12)/2,z-Math.max(d,1.12)/2,Math.max(w,1.12),Math.max(d,1.12));
-      else c.fillRect(x-w/2,z-d/2,w,d);
+  c.scale(3,3);c.translate(-left,-top);
+  function rect(x,z,l,h,color,r=0){
+    c.fillStyle=color;c.beginPath();c.roundRect(x-l/2,z-h/2,l,h,r);c.fill();
+  }
+  rect(left+w/2,top+d/2,w,d,'#e6ebde');
+  rect(13,northWall/2,584,2-northWall,'#b3cda9',5);
+  rect(72,-127,450,245,'#eae4d2',4);
+  rect(-95,-79,79,40,'#ddbaa7');
+  rect(106,-79,91,25,'#dfc1ad');
+  for(const s of [-1,1])rect(s*24,-52,31,31,'#87b27e',5);
+  for(const z of [-219,-194,-57,-32])rect(222,z,64,9,'#99bf8a',2);
+  const colors={road:'#fffdf5',plaza:'#fff9ea',field:'#c87456',court:'#ae9c83',building:'#799593',red:'#bd664c',fence:'#598565'};
+  for(const type of Object.keys(colors))for(const p of plans){
+    if(p.kind!==type)continue;
+    const {x,z,w:l,d:h}=p;
+    if(type==='field'){
+      c.save();c.translate(x,z);c.scale(1,.78);
+      rect(0,0,l,h/.78,colors.field,l/2);
+      rect(0,0,l-12,h/.78-12,'#88b576',l/2-6);
+      c.lineWidth=1;c.strokeStyle='#fffbe0';
+      for(let i=1;i<=3;i++){c.beginPath();c.roundRect(-l/2+i*1.6,-h/.78/2+i*1.6,l-i*3.2,h/.78-i*3.2,l/2-i*1.6);c.stroke()}
+      c.restore();
+      const px=x-2.1,pz=z+4;
+      rect(px,pz,67,114,'#88b576');
+      c.strokeRect(px-32.5,pz-56,65,112);
+      for(const sign of [-1,1])c.strokeRect(px-18,pz+56*sign,36,-sign*16);
+      c.beginPath();c.arc(px,pz,9,0,Math.PI*2);c.stroke();
+      rect(px,pz,65,1,'#fffbe0');rect(-269.0,z+5.5,6,27,'#667d78');
+    }else if(type==='court'){
+      rect(x,z,l,h,colors.court,2);
+      for(let i=0;i<6;i++)for(const s of [-1,1]){
+        const u=x+(i-2.5)*17,t=z+s*14.75;
+        rect(u,t,15.7,26,i===3?'#b7c6ba':'#d3c8ac');rect(u,t,15.7,.9,'#fff8e6');
+        c.beginPath();c.arc(u,t,3,0,Math.PI*2);c.stroke();
+      }
+    }else if(type==='building'||type==='red'){
+      const dining=x===halls.old.x&&z===halls.old.z||x===halls.modern.x&&z===halls.modern.z;
+      rect(x+1,z+2,l,h,'#40595242',1);
+      rect(x,z,l,h,dining?'#d89a52':x>180?'#9890a4':colors[type],1);
+      rect(x,z-h/2+.7,l,1.3,'#ffffff73');
+    }else rect(x,z,Math.max(l,1),Math.max(h,1),colors[type]);
+  }
+  for(const s of [-1,1])for(let j=0;j<13;j++){
+    for(const u of [35,40])rect(s*u,-76-j*7.45,4.6,4.6,'#619364',2.3);
+  }
+  for(const x of [-156,-143,-51,51,169,183,265]){
+    for(let z=-47;z>-246;z-=8){
+      if(plans.some(p=>p.kind==='road'&&Math.abs(x-p.x)<p.w/2+1&&Math.abs(z-p.z)<p.d/2+1))continue;
+      rect(x,z,4,4,'#82a977',2);
     }
   }
-  c.fillStyle='#49665f';c.font='bold 17px system-ui';c.textAlign='center';
-  c.fillText('N',327,-376);c.translate(327,-400);c.rotate(-.17);
-  c.beginPath();c.moveTo(0,-18);c.lineTo(7,6);c.lineTo(0,2);c.lineTo(-7,6);c.fill();
-  const render=(full,x,z,yaw,selected)=>{
+  rect(0,-162,10,8,'#b18d60',1);
+  rect(0,-50,14,35,'#fff8e6');
+  // Keep the diagonal cases and the straight row of stones separate on the plan.
+  const {notice,stones}=entryDisplay;
+  rect(17,-38.5,22,6.8,'#d5c0a9',2);
+  for(const {x,z,yaw,width,depth} of [entryDisplay,
+    {...notice,width:notice.step*4,depth:.8}]){
+    c.save();c.translate(x,z);c.rotate(-yaw);
+    rect(0,0,width,depth,'#594e47');c.restore();
+  }
+  for(const [x,z] of stones)rect(x,z,.8,.8,'#978b78',.4);
+  for(const s of [-1,1])for(let i=0;i<12;i++)rect(s*(34+3*i),-22,1,5,'#b6b8af');
+  c.fillStyle='#345d55';c.textAlign='center';c.font='bold 10px system-ui';
+  c.fillText('N',319,-240);
+  c.beginPath();c.moveTo(319,-268);c.lineTo(325,-253);c.lineTo(319,-256);c.lineTo(313,-253);c.fill();
+  const font='bold 9.6px "Microsoft YaHei",sans-serif';
+  c.font=font;
+  const labels=titles.map(t=>t&&[...t,c.measureText(t[2]).width+9]);
+  function hit(x,z){
+    return labels.findIndex(t=>t&&Math.abs(x-t[0])<=t[3]/2+1&&Math.abs(z-t[1])<=8.5);
+  }
+  function render(full,x,z,yaw,selected){
     const canvas=full?large:small,ctx=canvas.getContext('2d');
     ctx.drawImage(base,0,0,canvas.width,canvas.height);
-    ctx.save();ctx.scale(canvas.width/698,canvas.height/488);ctx.translate(337,451);
+    ctx.save();ctx.scale(canvas.width/w,canvas.height/d);ctx.translate(-left,-top);
     if(full){
-      for(let i=1;i<spots.length;i++){
-        const [px,pz]=mapPosition(i);
-        ctx.beginPath();ctx.arc(px,pz,16,0,Math.PI*2);
-        ctx.fillStyle=i===selected?'#a14927':'#245952';ctx.fill();
-        ctx.lineWidth=1.6;ctx.strokeStyle='white';ctx.stroke();
-        ctx.fillStyle='white';ctx.textAlign='center';ctx.textBaseline='middle';
-        ctx.font='bold 15px system-ui';ctx.fillText(indexText(i),px,pz);
+      ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.font='600 8.8px "Microsoft YaHei",sans-serif';
+      ctx.strokeStyle='#fffaf1';ctx.lineWidth=2.5;ctx.lineJoin='round';ctx.fillStyle='#335852';
+      for(const [u,t,name] of [[-106,-58,'6号楼'],[-96,-100,'7号楼'],[-96,-144,'实验楼'],[-96,-185,'科技楼'],
+        [-108,-18,'学术报告厅'],[20,-239,'医务室'],[0,-162,'旗台'],[225,-207,'男生公寓'],[225,-44,'女生公寓'],
+        [291,-149,'教师公寓'],[291,-86,'体育馆'],[256,-125,'洗浴中心'],[54,-7,'停车场']]){
+        ctx.save();ctx.translate(u,t);if(u>=250)ctx.rotate(-PI/2);
+        ctx.strokeText(name,0,0);ctx.fillText(name,0,0);ctx.restore();
+      }
+      ctx.font=font;
+      for(let i=1;i<labels.length;i++){
+        const [u,t,name,l]=labels[i];
+        ctx.beginPath();ctx.roundRect(u-l/2,t-7,l,14,4);
+        ctx.fillStyle=i===selected?'#ac4a27':'#184f49';ctx.fill();
+        ctx.strokeStyle='#fffff4';ctx.lineWidth=.96;ctx.stroke();
+        ctx.fillStyle='#fffdf1';ctx.fillText(name,u,t+.45);
       }
     }
+    // A hollow marker keeps a label legible under the current position.
     ctx.translate(x,z);ctx.rotate(-yaw);
-    const r=full?6:16;
-    ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,r*4,-2.17,-.97);ctx.closePath();ctx.fillStyle='#005ee855';ctx.fill();
+    if(full&&hit(x,z)>0){
+      ctx.beginPath();ctx.arc(0,0,9.6,0,Math.PI*2);
+      ctx.moveTo(-2.7,-10);ctx.lineTo(0,-15);ctx.lineTo(2.7,-10);
+      ctx.strokeStyle='#fff';ctx.lineWidth=3.3;ctx.stroke();
+      ctx.strokeStyle='#1474ca';ctx.lineWidth=1.95;ctx.stroke();
+      ctx.restore();return;
+    }
+    const r=full?4:12;
+    ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,r*3.6,-2.17,-.97);ctx.closePath();ctx.fillStyle='#005ee866';ctx.fill();
     ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fillStyle='#1474ca';ctx.fill();
-    ctx.strokeStyle='#fff';ctx.lineWidth=r*.31;ctx.stroke();ctx.restore();
-  };
+    ctx.strokeStyle='#fff';ctx.lineWidth=r*.34;ctx.stroke();ctx.restore();
+  }
+  render.hit=hit;
   return render;
 }

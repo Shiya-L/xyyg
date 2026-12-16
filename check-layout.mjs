@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import {Scene,Raycaster,Vector3} from 'three';
+import {Scene,Raycaster,Vector3,PerspectiveCamera} from 'three';
 import {campus} from './src/campus.js';
 import {createSeatPicker} from './src/seating.js';
-import {spots} from './src/navigation.js';
+import {spots,maps,fromMap,mapFrame} from './src/navigation.js';
+import {courtGate,eastGate,northWall,halls,entryDisplay,displayCeiling} from './src/site-plan.js';
 import {podium19,teacherDesk19} from './src/class19.js';
 import {fieldAccess,eastFence,westFence,northFence,southFence,fenceHeight} from './src/field-access.js';
 
@@ -11,6 +12,7 @@ const noop=()=>{};
 const gradient=()=>({addColorStop:noop});
 const pen=new Proxy({
   createRadialGradient:gradient,createLinearGradient:gradient,
+  measureText:text=>({width:[...text].length*9.6}),
   getImageData:()=>({data:new Uint8ClampedArray(0)})
 },{get:(o,k)=>o[k]??noop});
 globalThis.window={matchMedia:()=>({matches:false})};
@@ -28,6 +30,31 @@ assert.deepEqual(sportNames.sort(),['田径场','篮球场'].sort(),'3D scene sp
 for(const spot of spots){
   assert.ok(world.clear(...spot.walk),spot.name+' 的步行起点受阻');
 }
+// Shared boundary, labels and pedestrian approaches from the annotated plan.
+const canvas=document.createElement('canvas');
+const renderMap=maps(world.plans,canvas,canvas);
+renderMap(false,0,-90,0,0);renderMap(true,0,-90,0,0);
+for(const [x,z,name] of [[146,-17.5,'千喜鹤新餐厅'],[218,-125,'学生餐厅'],[eastGate,6,'东大门'],
+  [-220,courtGate,'篮球场'],[109,-225,'崇新楼'],[72,-99,'高三（19）班']]){
+  const point=fromMap((x-mapFrame.x)/mapFrame.w,(z-mapFrame.z)/mapFrame.d);
+  assert.equal(spots[renderMap.hit(...point)]?.name,name);
+}
+for(const p of world.plans.filter(p=>['building','red'].includes(p.kind))){
+  assert.ok(p.z-p.d/2>northWall,'校舍不应越过北墙');
+}
+for(const {x,z,w,d} of Object.values(halls)){
+  assert.ok(world.plans.some(p=>p.kind==='building'&&p.x===x&&p.z===z&&p.w===w&&p.d===d));
+  assert.ok(world.obstacleHeight(x,z)>12);
+}
+assert.equal(world.obstacleHeight(0,northWall),Infinity);
+assert.ok(world.obstacleHeight(59,-43.6)>=2.7);
+for(let z=12;z>=-86;z-=.25)assert.ok(world.clear(eastGate,z),'东大门主路应畅通');
+for(let x=-154;x>=-175;x-=.25)for(const t of [-1,0,1])
+  assert.ok(world.clear(x,courtGate+t),'篮球场门扇间留出步行通道');
+assert.ok(!world.clear(-168,courtGate+4));
+for(const [x,z] of [[190.5,-125],[146,-29.5],[55,-142]]){
+  assert.ok(world.clear(x,z)&&world.walkHeight(x,z)>.4,'台阶缺少可走的顶面');
+}
 for(const doorX of [-78.55,-69.45]){
   for(let z=-68;z< -54;z+=.1)assert.ok(world.clear(doorX,z),'教室门口或过道受阻 '+doorX+', '+z);
 }
@@ -42,6 +69,13 @@ assert.ok(Math.abs(world.walkHeight(deskX,-98.9)-(.145+podium19.rise))<.001,'wal
 assert.ok(Math.abs(world.walkHeight(81,-98.85)-.142)<.001,'19 floor remains below the platform');
 assert.ok(world.walkHeight(82.55,-106)===0,'desk step must not spill into the corridor');
 scene.updateMatrixWorld(true);
+// The four glyphs must remain in front of the irregular face of the stone.
+const normal=new Vector3(Math.sin(-.49),0,Math.cos(-.49));
+for(const y of [.72,1.22,1.71,2.2]){
+  const eye=new Vector3(59,y,-43.6).addScaledVector(normal,2);
+  const hit=new Raycaster(eye,normal.clone().negate(),0,2).intersectObjects(scene.children,true)[0];
+  assert.ok(hit&&Math.abs(hit.distance-1.30)<.005,'百年树人题字不能被石面遮挡');
+}
 // From the classroom, the front opening must lead through to the south gallery.
 const throughFront=(x,y)=>new Raycaster(new Vector3(x,y,-94),new Vector3(0,0,1),0,2)
   .intersectObjects(scene.children,true);
@@ -85,6 +119,13 @@ assert.equal(world.obstacleHeight(118,-66.86),2.38);
 assert.equal(world.obstacleHeight(102,-67.03),.53);
 assert.equal(world.obstacleHeight(74,-107.55),2.7);
 assert.ok(world.clear(122,-91.55),'车棚不应占用崇学楼南廊');
+// A camera-documented staircase and waist-high stone screens, not
+// a wall across the actual colonnade. Each bay can still be reached.
+for(const x of [63,81,99,117,135,153]){
+  for(let z=-50.8;z< -46.6;z+=.10)assert.ok(world.clear(x,z),'崇礼楼台阶可通行 '+x);
+  assert.ok(world.walkHeight(x,-49.608)>.1,'台阶地面缺少高度');
+}
+assert.ok(!world.clear(69,-49.8),'photo-documented masonry bays alternate with steps');
 const net=scene.getObjectByName('绿色菱形围网');
 assert.ok(net?.isInstancedMesh&&net.count>100,'weather-resistant mesh should be drawn around the field');
 assert.ok(world.plans.some(p=>p.kind==='fence'),'outline is drawn on the map');
@@ -98,6 +139,52 @@ for(const [x,z] of [[eastFence,-97],[westFence,-108],[-222,northFence],[-218,sou
   assert.ok(Math.abs(world.obstacleHeight(x,z)-(fenceHeight+.25))<.001,'net should not turn into a high invisible flight wall');
 }
 const gate=spots[1].walk;
+const {x:displayX,z:displayZ,yaw:displayYaw}=entryDisplay;
+assert.ok(world.clear(displayX,displayZ),'双柱之间保留步行空间');
+for(const side of [-1,1]){
+  const px=displayX+side*2.72*Math.cos(displayYaw);
+  const pz=displayZ-side*2.72*Math.sin(displayYaw);
+  assert.ok(!world.clear(px,pz),'大屏柱脚应有碰撞');
+  assert.ok(displayCeiling(displayX+side*5.1*Math.cos(displayYaw),
+    displayZ-side*5.1*Math.sin(displayYaw))>entryDisplay.top,'飞行不可穿过屏幕两端');
+}
+assert.equal(displayCeiling(displayX,displayZ+2),0);
+for(let x=2;x<30;x+=.24)assert.ok(world.clear(x,-34.4),'入校横路应畅通');
+const {notice,stones,pole,walk:[cx,cz,yaw,pitch]}=entryDisplay;
+const photo=new PerspectiveCamera(70,1706/1278,.055,500);
+photo.position.set(cx,1.57,cz);
+photo.rotation.set(pitch,yaw,0,'YXZ');photo.updateMatrixWorld();
+function pixelX(x,y,z){return (new Vector3(x,y,z).project(photo).x+1)*853}
+function boardPoint(u,d=0){
+  return [notice.x+u*Math.cos(notice.yaw)+d*Math.sin(notice.yaw),
+    notice.z-u*Math.sin(notice.yaw)+d*Math.cos(notice.yaw)];
+}
+for(let u=-2*notice.step;u<=2*notice.step;u+=.1){
+  assert.ok(!world.clear(...boardPoint(u)),'左侧宣传栏不可穿过');
+  assert.ok(world.clear(...boardPoint(u,1.2)),'宣传栏前应留出通道');
+}
+for(let x=2.5;x<16.5;x+=.1)assert.ok(world.clear(x,-36.895),'石球后方留通道 x='+x);
+assert.ok(!world.clear(...pole));
+assert.equal(stones.length,6);
+// DS01: the row of cases recedes behind the granite balls, with its
+// near projected end overlapping the edge of the screen, not a second island.
+assert.ok(Math.abs((notice.yaw-entryDisplay.yaw)-Math.PI/2)<.07,'展板沿同一灌木近垂直于大屏');
+const edge=Array.from({length:5},(_,i)=>boardPoint((i-2)*notice.step));
+for(const [x,z] of edge){
+  assert.ok(x>8&&x<11.5&&z< -37&&z>=-45.80,'四联告示牌在大屏同侧且位于石球之后');
+  assert.ok(world.walkHeight(x,z)>0,'牌脚落在窄砖带上');
+}
+for(let x=-19;x<=-10;x+=.2)assert.ok(world.clear(x,-35.825),'西侧旧栏原位置不留碰撞');
+for(let z=-34;z>=-48;z-=.25){
+  for(const x of [-5,0,1.5,6.3])assert.ok(world.clear(x,z),'中轴通路畅通 '+x+','+z);
+}
+// Original photo remains the registration for the stones.
+for(const [i,[x,z]] of stones.entries()){
+  assert.ok(!world.clear(x,z)&&world.walkHeight(x,z)>0,'石球应落在铺砖上并有碰撞');
+  assert.ok(world.clear(x-1,z),'相邻石球之间可步行');
+  const u=pixelX(x,.45,z);
+  assert.ok(Math.abs(u-[632,662,695,738,791,844][i])<13,'石球沿路缘排列');
+}
 for(let s=0;s<29;s+=.1){
   assert.ok(world.clear(gate[0]-s*Math.sin(gate[2]),gate[1]-s*Math.cos(gate[2])),'校门入口受阻');
 }

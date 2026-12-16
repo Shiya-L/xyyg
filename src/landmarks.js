@@ -1,7 +1,33 @@
 import * as T from 'three';
 import {PI,v,canvasMap} from './kit.js';
+import gateBlocks from './assets/main-gate.bounds.json' with {type:'json'};
 
-export function entrance(k){
+export function entrance(k,model=null){
+  if(model){
+    k.scene.add(model);
+    for(const bounds of gateBlocks)k.block(...bounds);
+    k.mark(0,0,17.85,1.35,'red');
+    k.shadow(0,.06,26,5.66);
+    k.shadow(29.18,4,4.6,4.4);
+    for(const s of [-1,1]){
+      k.mark(s*23.2,0,9.4,8.6);
+      k.shadow(s*23.2,0,15,14);
+      k.shadow(s*16.1,1.2,6.8,1.72);
+      for(let j=0;j<3;j++)k.shadow(s*(28.3+j*1.33),7.75,1.62,1.21,.123);
+    }
+  }else legacyGate(k);
+  // The road belongs to the campus and is drawn exactly once in either mode.
+  const crosshatch=new T.MeshLambertMaterial({alphaTest:.48,map:canvasMap(1024,256,(c,w,h)=>{
+    c.strokeStyle='#d9b959';c.lineWidth=4;
+    for(let i=-300;i<w+300;i+=66)for(const s of [-1,1]){
+      c.beginPath();c.moveTo(i,2);c.lineTo(i+s*188,h-2);c.stroke();
+    }
+    c.strokeRect(2,2,w-4,h-4);
+  })});
+  k.slab(0,8.70,45.5,8.8,0xffffff,.12,0,crosshatch);
+}
+
+function legacyGate(k){
   const {box,slab,line,block,mark,panel,label,orb,shadow}=k;
   const cream=0xeee5cc, trim=0xfaf8ed, glass=0x394848, silver=0xbfc6c6;
   const tile=new T.MeshLambertMaterial({map:canvasMap(512,512,(c,w,h)=>{
@@ -62,17 +88,7 @@ export function entrance(k){
       orb(u,.182,1.2,.125,0x26282e);
     }
     block(s*16.12,1.2,3.89,.58);
-    for(let i=0;i<5;i++)slab(s*(11+i*1.63),5.93,.078,4.9,0xf3cf72,.111,s*.76);
   }
-  // Permanent gate frontage from the close-up: stone spheres and the warning grid.
-  const crosshatch=new T.MeshLambertMaterial({alphaTest:.48,map:canvasMap(768,256,(c,w,h)=>{
-    c.strokeStyle='#dbc36b';c.lineWidth=5;
-    for(let i=-300;i<w+300;i+=54)for(const s of [-1,1]){
-      c.beginPath();c.moveTo(i,2);c.lineTo(i+s*156,h-2);c.stroke();
-    }
-    c.strokeRect(2,2,w-4,h-4);
-  })});
-  slab(0,8.70,45.5,8.8,0xffffff,.120,0,crosshatch);
   for(const s of [-1,1])for(let i=0;i<3;i++){
     const x=s*(28.3+i*1.33),z=7.75;
     k.cyl(x,.103,z,.35,.167,0xaaaba3);
@@ -201,7 +217,7 @@ export function sage(k){
   }
 }
 
-export function courtyard(k,tree,walk,grass){
+export function courtyard(k,tree,walk,grass,redModel=false){
   const {box,block,cyl,slab,panel,line,shadow}=k;
   const silver=0x868e8a;
   // Square planter and concrete paths along the brick court.
@@ -245,7 +261,7 @@ export function courtyard(k,tree,walk,grass){
       }
     }
   })}));
-  for(const [x,z,a,i] of [[55,-83,0,0],[55,-74,0,1],[92,-109.4,0,0],[51,-95,PI/2,2],[-51,-95,PI/2,0],[-51,-62,PI/2,1],[51,-49,PI/2,0]]){
+  for(const [x,z,a,i] of [[55,-83,0,0],[55,-74,0,1],[92,-109.4,0,0],[51,-95,PI/2,2],[-51,redModel?-101.5:-95,PI/2,0],[-51,-62,PI/2,1],[51,-49,PI/2,0]]){
     const co=Math.cos(a),si=Math.sin(a);
     box(x,1.55,z,3.52,1.47,.155,silver,a);
     for(const s of [-1,1]){
@@ -258,12 +274,13 @@ export function courtyard(k,tree,walk,grass){
     block(x,z,co*3.7+si*.2,co*.2+si*3.7);
     shadow(x,z,co*5+si*1.6,co*1.6+si*5);
   }
-  for(const [x,z] of [[62,-74],[87.4,-88.9],[94.42,-109.4],[52.18,-92],[-51,-91]]){
+  for(const [x,z] of [[62,-74],[87.4,-88.9],[94.42,-109.4],[52.18,-92],...(redModel?[]:[[-51,-91]])]){
     box(x,.56,z,.521,.959,.518,0x227059);
     box(x,1.053,z,.579,.087,.579,0x258563);
     box(x,1.111,z,.217,.063,.086,0x275b46);
     block(x,z,.54,.54);
   }
+  if(redModel)block(-53.48,-90.59,.54,.54,1.59);
   // The long shelter is between Chongxue and Chongwen (00:15), on the
   // window side of Chongxue. The southern gallery stays open.
   box(74,2.616,-107.55,32,.12,3.212,0xb5c1c2);

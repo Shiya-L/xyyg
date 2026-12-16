@@ -5,6 +5,9 @@ import {PI,canvasMap,v} from './kit.js';
 // approximations in scene metres. The two wings run from x=57 to 161.
 const white=0xf3f3f1, band=0xd8bec9, metal=0x98a2a1;
 const paint=draw=>new T.MeshLambertMaterial({map:canvasMap(512,320,draw)});
+const LIP=2.2;
+const openings=[63,81,99,117,135,153];
+const drySeed=n=>()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);
 
 function glazing(i){
   return paint((c,w,h)=>{
@@ -104,8 +107,22 @@ function paintBoard(){
   });
 }
 
-export function teachingFacades(k,H,poster){
-  const {box,panel,label,line,block,shadow}=k;
+export function teachingFacades(k,H,poster,plinth=null){
+  function installPlinths(z){
+    // Seventeen repetitions of the proven sleeve envelope, not repeating
+    // a plaque across all pillars. Source pivot is the floor, metres.
+    plinth.updateMatrixWorld(true);
+    plinth.traverse(o=>{
+      if(!o.isMesh)return;
+      const m=new T.InstancedMesh(o.geometry,o.material,17);
+      m.name='崇礼楼 · 青灰色凿纹石柱脚';
+      m.castShadow=false;m.receiveShadow=true;
+      const a=new T.Matrix4();
+      for(let i=0;i<17;i++)m.setMatrixAt(i,a.makeTranslation(60+i*6,.158,z).multiply(o.matrixWorld));
+      m.computeBoundingSphere();k.scene.add(m);
+    });
+  }
+  const {box,panel,label,line,block,shadow,slab}=k;
   const glass=Array.from({length:9},(_,i)=>glazing(i));
   const fan=paint(fanCover);
   // Indirect daylight on the shaded north wall, fading under the sills.
@@ -122,9 +139,18 @@ export function teachingFacades(k,H,poster){
   });
   const masonry=paint((c,w,h)=>{
     c.fillStyle='#aeb2b4';c.fillRect(0,0,w,h);
-    for(let j=0;j<8;j++)for(let i=-1;i<5;i++){
-      c.fillStyle=['#818791','#878d95','#7b838e','#858995'][(i*7+j*3+12)%4];
-      c.fillRect(128*i+64*(j%2),40*j,126,38);
+    const r=drySeed(7187);
+    for(let j=0;j<6;j++)for(let i=-1;i<5;i++){
+      const x=128*i+64*(j%2),y=j*h/6,ry=h/6;
+      c.fillStyle=['#939995','#a9aaa5','#87918d','#9e9c96'][(i*7+j*3+12)%4];
+      c.fillRect(x+1,y+1,125,ry-3);
+      c.fillStyle='#4f585253';c.fillRect(x+1,y+ry-5,125,2.5);
+      c.fillStyle='#eff0e38c';c.fillRect(x+4,y+2,120,2.35);
+      for(let k=0;k<52;k++){
+        const xx=x+3+r()*122,yy=y+3+r()*(ry-8);
+        c.fillStyle=k%2?'#675f5244':'#f3eee14c';
+        c.fillRect(xx,yy,1+r()*6,.65+r()*1.44);
+      }
     }
   });
   const contact=new T.MeshBasicMaterial({transparent:true,depthWrite:false,map:canvasMap(128,128,c=>{
@@ -219,22 +245,60 @@ export function teachingFacades(k,H,poster){
     for(const h of [1.43,2.16,2.95])
       line(v(x-.055,y+h,z-2.41),v(x-.055,y+h,z+2.41),.0025,0x676b69);
   }
+  function classroomArcadeApron(z){
+    const lip=z+LIP,coping=0xa0a29d;
+    const step=0xd7d5c9;
+    // DS08: open first-storey pier arcade, a waist-high split stone wall,
+    // and short stair bays opening into the brick promenade. Exact opening
+    // intervals of the far half are kept schematic. Do not touch #2 doors.
+    for(let i=0;i<16;i++){
+      const left=60+i*6+.3,right=60+(i+1)*6-.3,
+        mid=.5*(left+right),width=right-left;
+      if(openings.includes(mid)){
+        for(const [j,rise] of [.151,.103,.055].entries()){
+          const depth=.31;
+          box(mid,rise/2,lip+.23+j*.31,width-.29,rise,depth,step,0,false);
+          k.walkSurfaces.push([mid,lip+.23+j*.31,width-.34,depth+.014,rise]);
+          slab(mid,lip+.246+j*.31,width-.33,.037,0xb4b4aa,rise+.003);
+          for(let stripe=0;stripe<3;stripe++)slab(mid,lip+.285+j*.31+stripe*.016,width-.33,.004,0x8f9188,rise+.003);
+        }
+      }else{
+        block(mid,lip,width,.24,1.03);
+        box(mid,.51,lip,width,1.02,.24,0x949a95,0,false);
+        box(mid,1.014,lip,width+.036,.075,.30,coping,0,false);
+        for(let j=0;j<4;j++)panel(left+(j+.5)*width/4,.52,lip+.123,width/4-.002,.91,0,masonry);
+        slab(mid,lip+.265,width+.15,.28,0x8c8c81,.13);
+      }
+    }
+  }
   function gallery(z,floors,roomStart){
-    const lip=z+2.2, h=.14+floors*H;
+    const lip=z+LIP, h=.14+floors*H;
+    if(roomStart<0)classroomArcadeApron(z); // court-at-grade
+    const realistic=roomStart<0&&plinth;
+    if(realistic)installPlinths(lip);
     k.walkSurfaces.push([109,z+1.15,104,2.66,.158]);
     box(109,.144,z+1.16,104,.028,2.39,0xe2dfd6,0,false);
     for(let i=0;i<104;i++)box(57+i,.16,z+1.16,.012,.004,2.32,0xb2aeaa,0,false);
     for(let i=0;i<=16;i++){
       const x=60+6*i;
       box(x,h/2,lip,.565,h,.44,white);
-      panel(x,.66,lip+.226,.59,1.08,0,masonry);
-      box(x,.211,lip,.61,.141,.49,0x535656,0,false);
+      if(!realistic){
+        panel(x,.66,lip+.226,.59,1.08,0,masonry);
+        box(x,.211,lip,.61,.141,.49,0x535656,0,false);
+      }
       block(x,lip,.61,.49);
     }
     for(let j=0;j<floors;j++){
       const y=.14+j*H;
       box(109,y+H-.05,z+1.23,104,.27,2.62,white);
       box(109,y+H-.18,lip+.28,104,.102,.19,band,0,false);
+      box(109,y+H-.23,lip+.333,104,.019,.018,0x9ca099,0,false);
+      if(j)box(109,y+.032,z+.16,104,.105,.044,0x706f69,0,false);
+      for(const x of [61.05,84.42,108.26,132.35,155.02]){
+        line(v(x,y+.045,z+.142),v(x,y+H-.096,z+.142),.036,0xafb4b0);
+        box(x,y+.682,z+.127,.106,.054,.07,0x8e918c,0,false);
+        box(x,y+H-.44,z+.127,.106,.054,.07,0x8e918c,0,false);
+      }
       if(!j)box(109,y+H-.18,lip+.58,104,.1,1.02,0xe3e1dc);
       for(let i=0;i<8;i++){
         const x=66+12*i, open=!j&&x===roomStart+6;
@@ -386,7 +450,7 @@ export function teachingCourt(k,grass,{plant,crown}){
   courtPlantings(k,grass,plant,crown);
 }
 
-export function courtyardTrees(k){
+export function courtyardTrees(k,garden){
   const {block,line,shadow}=k;
   // Each spray is a small perforated plane. Overlapping sprays wrap the
   // actual forked branches, leaving gaps through to the window behind.
@@ -413,18 +477,7 @@ export function courtyardTrees(k){
     }
   }
   function plant(x,z,i,h=4.6+.48*Math.sin(i*2.5)+.21*Math.cos(i),stakes=true){
-    const scale=h/4.6;
-    const fork=v(x+.093*Math.sin(i),1.93,z+.075);
-    line(v(x,.08,z),fork,.084,0x695541);
-    for(let j=0;j<5;j++){
-      const a=i+2.4*j,dx=.87*Math.cos(a)*scale,dz=.65*Math.sin(a)*scale;
-      const mid=v(x+dx*.55,2.67+.22*Math.sin(a),z+dz*.58);
-      const end=v(x+dx,h-.91+.35*Math.cos(3*a),z+dz);
-      line(fork,mid,.044,0x6c5943);line(mid,end,.026,0x64543d);
-      line(mid,v(x+dx*1.3,h-1.04,z+dz*.35),.019,0x635747);
-      crown(end.x,end.y,end.z,(1.52+.26*Math.sin(i+j))*scale,a);
-    }
-    crown(x,h-.38,z,1.84*scale,i);
+    garden.tree(x,z,h,'sapling');
     block(x,z,.47,.48,h);
     shadow(x,z,5.6,3.88,.13);
     if(!stakes)return;

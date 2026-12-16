@@ -48,22 +48,22 @@
   <button id="reset" class="glass circle" title="回到初始视角" aria-label="回到初始视角"><i data-i="home"></i></button>
 </div>
 <button id="mini" title="打开校园地图" aria-label="打开校园地图">
-  <canvas width="500" height="350"></canvas>
+  <canvas width="640" height="332"></canvas>
   <span>校园地图<i data-i="expand"></i></span>
 </button>
 <div id="stick"><div></div></div>
 <div id="crosshair" aria-hidden="true"></div>
 <div id="seat-prompt" hidden></div>
 <div id="flight-status" class="glass" hidden></div>
-<div id="walker-actions" hidden><button id="walker-view" class="glass" title="F5 / V 切换视角" aria-label="切换步行视角">第三人称 · 背视</button><button id="walker-jump" class="glass" title="Space">跳跃</button><button id="walker-flight" class="glass" title="双击空格" aria-pressed="false">起飞</button><button id="walker-up" class="glass" hidden>上升</button><button id="walker-down" class="glass" hidden>下降</button></div>
+<div id="walker-actions" hidden><button id="walker-view" class="glass" title="F5 / V 切换视角" aria-label="切换步行视角">第三人称 · 背视</button><button id="skin-toggle" class="glass" type="button" aria-haspopup="dialog">换装</button><button id="walker-jump" class="glass" title="Space">跳跃</button><button id="walker-flight" class="glass" title="双击空格" aria-pressed="false">起飞</button><button id="walker-up" class="glass" hidden>上升</button><button id="walker-down" class="glass" hidden>下降</button></div>
 <dialog id="guide">
   <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>
-  <h2>校园地图</h2>
+  <h2>校园地图<button type="button" id="map-zoom" aria-pressed="false">放大地图</button></h2>
   <div class="layout">
-    <div class="largeMap"><canvas width="1200" height="840" aria-label="点击地图可前往该位置"></canvas></div>
-    <div id="list"></div>
+    <div class="largeMap"><canvas width="1920" height="996" aria-label="点击地图可前往该位置"></canvas></div>
+    <div id="list" aria-label="地点列表"></div>
   </div>
-  <p>选择地点切换视角，也可直接点地图探索。高三（19）班在崇学楼一楼，从广场这头数第二间。</p>
+  <p><span class="legend"><b>教学与行政</b><b>红楼</b><b>餐厅</b><b>公寓与服务</b></span>点击地名切换视角，点空地自由探索。</p>
 </dialog>
 <dialog id="room-dialog" aria-labelledby="room-title">
   <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>
@@ -92,6 +92,16 @@
     <button type="submit">发送</button>
     <button id="chat-cancel" type="button" aria-label="关闭聊天">×</button>
   </form>
+</dialog>
+<dialog id="skin-dialog" aria-labelledby="skin-title">
+  <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>
+  <h2 id="skin-title">史蒂夫换装</h2>
+  <p>选择一套衣服，同房玩家也能看到。</p>
+  <div class="skin-choices">
+    <button type="button" data-skin-choice="summer"><i aria-hidden="true"></i><span><strong>蓝白夏装</strong><small>浅蓝拼白 · 短袖</small></span></button>
+    <button type="button" data-skin-choice="winter"><i aria-hidden="true"></i><span><strong>红蓝冬装</strong><small>枣红外套 · 藏蓝长袖</small></span></button>
+    <button type="button" data-skin-choice="classic"><i aria-hidden="true"></i><span><strong>经典史蒂夫</strong><small>青色上衣 · 紫蓝长裤</small></span></button>
+  </div>
 </dialog>
 <dialog id="manual">
   <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>
