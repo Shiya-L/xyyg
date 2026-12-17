@@ -204,10 +204,98 @@ export function createCampusAudio() {
     });
   }
 
+  function playHeartbeat(intensity = 0.6) {
+    const c = ensureContext();
+    if (!c) return;
+    const now = c.currentTime + 0.01;
+    const vol = 0.08 + Math.max(0, Math.min(1, intensity)) * 0.16;
+    [0, 0.18].forEach((offset, idx) => {
+      const t = now + offset;
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(idx === 0 ? 66 : 56, t);
+      osc.frequency.exponentialRampToValueAtTime(34, t + 0.14);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(idx === 0 ? vol : vol * 0.72, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      osc.connect(g).connect(c.destination);
+      osc.start(t);
+      osc.stop(t + 0.18);
+    });
+  }
+
+  function playWhistle(kind = 'broadcast') {
+    const c = ensureContext();
+    if (!c) return;
+    const now = c.currentTime + 0.02;
+    const tones = kind === 'taunt'
+      ? [[1320, 1760, 0.14, 0], [1560, 2120, 0.22, 0.17]]
+      : kind === 'final'
+        ? [[880, 1320, 0.18, 0], [1320, 990, 0.22, 0.2]]
+        : kind === 'still'
+          ? [[720, 520, 0.11, 0]]
+          : [[1180, 1480, 0.16, 0]];
+    const peak = kind === 'taunt' ? 0.11 : kind === 'final' ? 0.1 : 0.055;
+    for (const [f0, f1, dur, offset] of tones) {
+      const t = now + offset;
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f0, t);
+      osc.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(peak, t + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(g).connect(c.destination);
+      osc.start(t);
+      osc.stop(t + dur + 0.03);
+    }
+  }
+
+  function playTagSound() {
+    const c = ensureContext();
+    if (!c) return;
+    const now = c.currentTime + 0.01;
+    [523.25, 659.25, 1046.5].forEach((freq, i) => {
+      const t = now + i * 0.075;
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.14, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+      osc.connect(g).connect(c.destination);
+      osc.start(t);
+      osc.stop(t + 0.36);
+    });
+  }
+
+  function playFlashlightClick(on = true) {
+    const c = ensureContext();
+    if (!c) return;
+    const now = c.currentTime + 0.005;
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(on ? 1500 : 980, now);
+    osc.frequency.exponentialRampToValueAtTime(on ? 600 : 420, now + 0.03);
+    g.gain.setValueAtTime(0.06, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
+    osc.connect(g).connect(c.destination);
+    osc.start(now);
+    osc.stop(now + 0.04);
+  }
+
   return {
     setEnabled,
     setMode,
     playBell,
+    playHeartbeat,
+    playWhistle,
+    playTagSound,
+    playFlashlightClick,
     isEnabled: () => enabled,
   };
 }

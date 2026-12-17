@@ -51,7 +51,7 @@ export function createLedDisplay(){
     const bj=formatBeijingTime();
     const online=status?.onlinePlayers??0;
     const rooms=Array.isArray(status?.rooms)?status.rooms.slice(0,4):[];
-    const sig=bj+'|'+online+'|'+rooms.map(r=>r.code+':'+r.players).join(',');
+    const sig=bj+'|'+online+'|'+rooms.map(r=>r.code+':'+r.players+':'+(r.mode||'')).join(',');
     if(sig===lastSig)return false;
     lastSig=sig;
 
@@ -94,9 +94,10 @@ export function createLedDisplay(){
         c.textAlign='left';
         c.fillText(rm.code,rx+20,ry+45);
         c.fillStyle='#ffd27d';
-        c.font='bold 24px "Microsoft YaHei",system-ui,sans-serif';
+        c.font='bold 22px "Microsoft YaHei",system-ui,sans-serif';
         c.textAlign='right';
-        c.fillText(`${rm.players}/${rm.maxPeers}人`,rx+274,ry+43);
+        const tag=rm.mode==='hideseek'?'躲猫猫 ':'';
+        c.fillText(`${tag}${rm.players}/${rm.maxPeers}人`,rx+274,ry+43);
       });
     }else{
       c.textAlign='center';

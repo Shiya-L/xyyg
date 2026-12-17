@@ -162,7 +162,7 @@ export function maps(plans,small,large){
     }
     return best;
   }
-  function render(full,x,z,yaw,selected,peers=[]){
+  function render(full,x,z,yaw,selected,peers=[],overlay=null){
     const canvas=full?large:small,ctx=canvas.getContext('2d');
     if(hasBaked){
       if(!smallBase)smallBase=getBakedImage('map-small');
@@ -175,6 +175,16 @@ export function maps(plans,small,large){
     if(img)ctx.drawImage(img,0,0,canvas.width,canvas.height);
     else{ctx.fillStyle='#e6ebde';ctx.fillRect(0,0,canvas.width,canvas.height)}
     ctx.save();ctx.scale(canvas.width/w,canvas.height/d);ctx.translate(-left,-top);
+    if(overlay?.flashZones?.length){
+      for(const zf of overlay.flashZones){
+        ctx.save();
+        ctx.fillStyle=`rgba(255, 186, 66, ${zf.alpha.toFixed(3)})`;
+        ctx.strokeStyle=`rgba(255, 224, 130, ${Math.min(1,zf.alpha*2.4).toFixed(3)})`;
+        ctx.lineWidth=full?2.4:4.2;
+        ctx.beginPath();ctx.roundRect(zf.x-zf.w/2,zf.z-zf.d/2,zf.w,zf.d,10);ctx.fill();ctx.stroke();
+        ctx.restore();
+      }
+    }
     if(full){
       ctx.textAlign='center';ctx.textBaseline='middle';
       ctx.font='600 8.8px "Microsoft YaHei",sans-serif';
@@ -197,16 +207,18 @@ export function maps(plans,small,large){
     // Render teammates on both minimap and large campus map (clickable on large map).
     if(peers.length){
       const pr=full?4.6:10.5;
+      const dotColor=overlay?.peerColor||'#e55d3c';
+      const tagBg=overlay?.peerColor==='#249c78'?'rgba(24, 118, 90, 0.92)':'rgba(176, 56, 30, 0.92)';
       ctx.font='bold 8.4px "Microsoft YaHei",sans-serif';
       ctx.textAlign='center';ctx.textBaseline='bottom';
       for(const p of peers){
         ctx.save();ctx.translate(p.x,p.z);
-        ctx.beginPath();ctx.arc(0,0,pr,0,Math.PI*2);ctx.fillStyle='#e55d3c';ctx.fill();
+        ctx.beginPath();ctx.arc(0,0,pr,0,Math.PI*2);ctx.fillStyle=dotColor;ctx.fill();
         ctx.strokeStyle='#fffdf6';ctx.lineWidth=pr*.36;ctx.stroke();
         if(full){
           const tag=p.name.slice(0,8);
           const tw=ctx.measureText(tag).width+8;
-          ctx.fillStyle='rgba(176, 56, 30, 0.92)';
+          ctx.fillStyle=tagBg;
           ctx.beginPath();ctx.roundRect(-tw/2,-pr-15,tw,12.5,3.5);ctx.fill();
           ctx.fillStyle='#fffdf6';
           ctx.fillText(tag,0,-pr-4.2);

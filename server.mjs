@@ -4,6 +4,7 @@ import {createHash, randomInt, randomUUID} from 'node:crypto';
 import {dirname, extname, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {WebSocket, WebSocketServer} from 'ws';
+import {HIDE_DEFAULTS, normalizeHideOptions, zoneAt} from './src/hide-seek-zones.js';
 
 const alphabet='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const codePattern=/^[2-9A-HJ-NP-Z]{6}$/;
@@ -51,12 +52,13 @@ const DEFAULT_GUESTBOOK=[
   {id:'seed-4',name:'藤架下的风',year:'2019届',className:'高三(3)班',message:'毕业好几年了，还能在网上和老同学一起回母校逛逛真好。',createdAt:'2026-06-11T08:20:00.000Z'},
 ];
 function pose(value){
-  if(!Array.isArray(value)||![9,10].includes(value.length)||!value.every(Number.isFinite))return null;
-  const [x,y,z,yaw,phase,motion,jump,fly,visible,sitting=0]=value;
+  if(!Array.isArray(value)||value.length<9||value.length>13||!value.every(Number.isFinite))return null;
+  const [x,y,z,yaw,phase,motion,jump,fly,visible,sitting=0,crouch=0,pitch=0,flashOn=0]=value;
   if(x<-280||x>305||y<-.1||y>92||z<-445||z>25||Math.abs(yaw)>Math.PI+.001||
      phase<0||phase>2*Math.PI+.001||motion<0||motion>1||jump< -1||jump>1||
      ![0,1].includes(fly)||![0,1].includes(visible)||![0,1].includes(sitting)||
-     (sitting&&(!visible||fly||jump!==-1)))return null;
+     ![0,1].includes(crouch)||Math.abs(pitch)>1.6||![0,1].includes(flashOn)||
+     (sitting&&(!visible||fly||jump!==-1))||(crouch&&(sitting||fly||jump!==-1)))return null;
   return value;
 }
 
@@ -95,7 +97,7 @@ function toFsPath(value){
 export function createCampusServer(options={}){
   const defaultGuestbook=process.env.GUESTBOOK_FILE||(process.env.STATE_DIRECTORY?resolve(process.env.STATE_DIRECTORY,'guestbook.json'):resolve('.cache/guestbook.json'));
   const {root=new URL('./dist',import.meta.url),guestbookFile=defaultGuestbook,
-    guestbookIntervalMs=10000,maxClients,maxRooms,maxPeers,
+    guestbookIntervalMs=10000,hideSec=HIDE_DEFAULTS.hideSec,maxClients,maxRooms,maxPeers,
     resumeMs,heartbeatMs,chatIntervalMs,syncHz}={...readSettings({}),...options};
   const rootDir=toFsPath(root);
   const assetsDir=resolve(rootDir,'assets');
@@ -219,7 +221,7 @@ export function createCampusServer(options={}){
         for(const p of room.players.values())if(p.socket)count++;
         if(count>0){
           onlinePlayers+=count;
-          activeRooms.push({code:room.code,players:count,maxPeers});
+          activeRooms.push({code:room.code,players:count,maxPeers,mode:room.mode,phase:room.game?.phase||'roam'});
         }
       }
       activeRooms.sort((a,b)=>b.players-a.players||a.code.localeCompare(b.code));
@@ -322,16 +324,224 @@ export function createCampusServer(options={}){
       if(socket && socket!==except)sendRaw(socket,raw);
     }
   }
+  function onlinePlayersOf(room){
+    const list=[];
+    for(const p of room.players.values())if(p.socket)list.push(p);
+    return list;
+  }
+  function canSeePose(room,viewerId,senderId){
+    if(room.mode!=='hideseek'||!room.game||room.game.phase!=='hiding')return true;
+    const viewerRole=room.game.roles.get(viewerId);
+    const senderRole=room.game.roles.get(senderId);
+    return !(viewerRole==='seeker'&&senderRole==='hider');
+  }
+  function gameSnapshot(room){
+    if(room.mode!=='hideseek'||!room.game)return null;
+    const g=room.game,now=Date.now();
+    return {
+      phase:g.phase,
+      round:g.round,
+      remainingMs:(g.phase==='hiding'||g.phase==='seeking')?Math.max(0,g.phaseEndsAt-now):0,
+      hideSec,
+      seekSec:room.options.seekSec,
+      caughtMode:room.options.caughtMode,
+      roles:Object.fromEntries(g.roles),
+      summary:g.summary,
+    };
+  }
+  function broadcastGameState(room){
+    if(room.mode!=='hideseek')return;
+    fan(room,{type:'game-state',mode:room.mode,hostId:room.hostId,options:room.options,game:gameSnapshot(room)});
+  }
+  function ensureHost(room){
+    const online=onlinePlayersOf(room);
+    if(online.some(p=>p.id===room.hostId))return false;
+    room.hostId=online[0]?.id||null;
+    return true;
+  }
+  function stopGameTimer(room){
+    if(room.game?.timer){clearInterval(room.game.timer);room.game.timer=null}
+  }
+  function endHideSeek(room,winner,reason){
+    const g=room.game;if(!g||(g.phase!=='hiding'&&g.phase!=='seeking'))return;
+    stopGameTimer(room);
+    const now=Date.now();
+    const durationSec=g.phase==='seeking'?Math.max(1,Math.round((now-g.startedAt)/1000)):0;
+    const playersSummary=[];
+    let mvpSeeker=null,mvpHider=null;
+    for(const [id,st] of g.stats.entries()){
+      const survivedSec=st.initialRole==='hider'
+        ?(st.caughtAt?Math.max(0,Math.round((st.caughtAt-g.startedAt)/1000)):durationSec)
+        :0;
+      const entry={
+        id,name:st.name,initialRole:st.initialRole,finalRole:g.roles.get(id)||st.initialRole,
+        caught:!!st.caughtAt,tags:st.tags,whistles:st.whistles,tauntSuccess:st.tauntSuccess,
+        survivedSec,lastZone:st.lastZone||'',
+      };
+      playersSummary.push(entry);
+      if(st.tags>0&&(!mvpSeeker||st.tags>mvpSeeker.tags))mvpSeeker={name:st.name,tags:st.tags};
+      if(st.initialRole==='hider'&&(!mvpHider||survivedSec>mvpHider.survivedSec)){
+        mvpHider={name:st.name,survivedSec,survived:!st.caughtAt};
+      }
+    }
+    g.phase='ended';
+    g.phaseEndsAt=0;
+    g.summary={winner,reason,durationSec,players:playersSummary,mvpSeeker,mvpHider};
+    broadcastGameState(room);
+    fan(room,{type:'chat-notice',text:`本局结束：${winner==='seekers'?'巡查员获胜':'躲藏者获胜'} —— ${reason}`});
+  }
+  function checkHideSeekIntegrity(room){
+    const g=room.game;
+    if(!g||(g.phase!=='hiding'&&g.phase!=='seeking'))return;
+    const online=onlinePlayersOf(room);
+    const aliveHiders=online.filter(p=>g.roles.get(p.id)==='hider');
+    const onlineSeekers=online.filter(p=>g.roles.get(p.id)==='seeker');
+    if(!aliveHiders.length){
+      endHideSeek(room,'seekers','场上已无存活躲藏者！');
+      return;
+    }
+    if(!onlineSeekers.length){
+      endHideSeek(room,'hiders','巡查员已离场，躲藏者获胜！');
+    }
+  }
+  function flushHiddenPosesToSeekers(room){
+    const g=room.game;if(!g)return;
+    const online=onlinePlayersOf(room);
+    const seekers=online.filter(p=>g.roles.get(p.id)==='seeker');
+    if(!seekers.length)return;
+    for(const h of online){
+      if(g.roles.get(h.id)!=='hider'||!h.state)continue;
+      const raw=JSON.stringify({type:'pose',id:h.id,state:h.state});
+      for(const s of seekers)sendRaw(s.socket,raw);
+    }
+  }
+  function tickHideSeek(room){
+    const g=room.game;if(!g)return;
+    const now=Date.now();
+    if(g.phase==='hiding'){
+      if(now>=g.phaseEndsAt){
+        g.phase='seeking';
+        g.startedAt=now;
+        g.phaseEndsAt=now+room.options.seekSec*1000;
+        g.lastClueAt=now;
+        for(const p of onlinePlayersOf(room)){
+          const st=g.stats.get(p.id);
+          if(st){
+            st.lastMoveAt=now;
+            if(p.state){st.lastX=p.state[0];st.lastZ=p.state[2];st.lastZone=zoneAt(p.state[0],p.state[2]).name}
+          }
+        }
+        broadcastGameState(room);
+        flushHiddenPosesToSeekers(room);
+        fan(room,{type:'chat-notice',text:'晚自习熄灯！巡查员点亮手电筒出发搜捕！'});
+      }
+      return;
+    }
+    if(g.phase!=='seeking')return;
+    const online=onlinePlayersOf(room);
+    const aliveHiders=online.filter(p=>g.roles.get(p.id)==='hider');
+    const onlineSeekers=online.filter(p=>g.roles.get(p.id)==='seeker');
+    if(!aliveHiders.length){endHideSeek(room,'seekers','所有躲藏者均已被找到！');return}
+    if(!onlineSeekers.length){endHideSeek(room,'hiders','巡查员已离场，躲藏者获胜！');return}
+    if(now>=g.phaseEndsAt){endHideSeek(room,'hiders','时间到！仍有躲藏者成功坚持到最后！');return}
+    for(const h of aliveHiders){
+      const st=g.stats.get(h.id);
+      if(st?.tauntPendingUntil&&now>=st.tauntPendingUntil){
+        st.tauntPendingUntil=0;st.tauntSuccess++;
+      }
+    }
+    const remSec=(g.phaseEndsAt-now)/1000;
+    const isFinal=remSec<=HIDE_DEFAULTS.finalThresholdSec;
+    const isMid=remSec<=HIDE_DEFAULTS.midThresholdSec;
+    const clueIntervalMs=(isFinal?HIDE_DEFAULTS.finalClueSec:isMid?HIDE_DEFAULTS.midClueSec:HIDE_DEFAULTS.regularClueSec)*1000;
+    if(now-g.lastClueAt>=clueIntervalMs){
+      g.lastClueAt=now;
+      const zoneIds=new Set(),zoneNames=new Set(),ripples=[];
+      for(const h of aliveHiders){
+        if(!h.state)continue;
+        const z=zoneAt(h.state[0],h.state[2]);
+        zoneIds.add(z.id);zoneNames.add(z.name);
+        ripples.push({x:h.state[0],y:h.state[1],z:h.state[2],strong:isFinal});
+      }
+      if(ripples.length){
+        const names=[...zoneNames];
+        const text=isFinal
+          ?`熄灯大查寝！最后 1 分钟脉冲已激活（${names.slice(0,2).join('、')}${names.length>2?' 等处':''}）`
+          :`校园广播：${names.slice(0,2).join('、')}${names.length>2?' 等处':''} 方向隐约传来动静`;
+        fan(room,{type:'game-clue',kind:isFinal?'final':'broadcast',zones:[...zoneIds],zoneNames:names,ripples,text});
+      }
+    }
+    if(isMid){
+      for(const h of aliveHiders){
+        const st=g.stats.get(h.id);
+        if(!st||!h.state||now-st.lastMoveAt<HIDE_DEFAULTS.stillLimitSec*1000)continue;
+        st.lastMoveAt=now;
+        const z=zoneAt(h.state[0],h.state[2]);
+        fan(room,{type:'game-clue',kind:'still',zones:[z.id],zoneNames:[z.name],
+          ripples:[{x:h.state[0],y:h.state[1],z:h.state[2],strong:false}],
+          text:`寂静中传来轻微动静（${z.name}）`});
+      }
+    }
+  }
+  function startHideSeek(room,requester){
+    if(room.mode!=='hideseek'||!room.game)return fail(requester.socket,'当前房间不是躲猫猫模式。');
+    if(room.hostId!==requester.id)return fail(requester.socket,'只有房主可以开始游戏。');
+    if(room.game.phase==='hiding'||room.game.phase==='seeking')return;
+    const online=onlinePlayersOf(room);
+    if(online.length<2){
+      send(requester.socket,{type:'chat-notice',text:'至少需要 2 名玩家才能开始校园躲猫猫。'});
+      return;
+    }
+    stopGameTimer(room);
+    const g=room.game;
+    const seekerCount=online.length>=6?2:1;
+    const freshPool=online.filter(p=>!g.lastSeekers.has(p.id));
+    const pool=freshPool.length>=seekerCount?freshPool.slice():online.slice();
+    const chosenSeekers=new Set();
+    while(chosenSeekers.size<seekerCount&&pool.length){
+      const pick=pool.splice(randomInt(pool.length),1)[0];
+      chosenSeekers.add(pick.id);
+    }
+    g.lastSeekers=new Set(chosenSeekers);
+    g.round++;
+    g.phase='hiding';
+    g.startedAt=0;
+    const now=Date.now();
+    g.phaseEndsAt=now+hideSec*1000;
+    g.lastClueAt=now;
+    g.summary=null;
+    g.roles=new Map();
+    g.stats=new Map();
+    for(const p of online){
+      const role=chosenSeekers.has(p.id)?'seeker':'hider';
+      g.roles.set(p.id,role);
+      g.stats.set(p.id,{
+        name:p.name,initialRole:role,caughtAt:0,tags:0,whistles:0,
+        tauntPendingUntil:0,tauntSuccess:0,lastMoveAt:now,
+        lastX:p.state?.[0]??0,lastZ:p.state?.[2]??0,lastZone:'',
+      });
+    }
+    g.timer=setInterval(()=>tickHideSeek(room),500);
+    g.timer.unref();
+    broadcastGameState(room);
+    const seekerNames=online.filter(p=>chosenSeekers.has(p.id)).map(p=>p.name).join('、');
+    fan(room,{type:'chat-notice',text:`第 ${g.round} 局躲猫猫开始！本局巡查员：${seekerNames}，躲藏者有 ${Math.round(hideSec)} 秒躲藏！`});
+  }
   function leave(socket,code){
     const me=socket.player;if(!me)return;
     socket.player=null;
     const room=rooms.get(me.room);if(!room)return;
     me.socket=null;
     fan(room,{type:'left',id:me.id});
+    const hostChanged=ensureHost(room);
+    if(room.mode==='hideseek'){
+      if(hostChanged)broadcastGameState(room);
+      checkHideSeekIntegrity(room);
+    }
     function release(){
       room.players.delete(me.token);
       occupiedSlots--;
-      if(!room.players.size)rooms.delete(room.code);
+      if(!room.players.size){stopGameTimer(room);rooms.delete(room.code)}
     }
     if(!closing && me.resumable && ![1000,1001,1005].includes(code)){
       console.warn('Player disconnected, reserving slot',code);
@@ -339,12 +549,21 @@ export function createCampusServer(options={}){
       me.expiry.unref();
     }else release();
   }
-  function makeRoom(){
+  function makeRoom(mode='roam',rawOptions={}){
     let code;
     do{
       code=Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('');
     }while(rooms.has(code));
-    const room={code,players:new Map()};rooms.set(code,room);return room;
+    const roomMode=mode==='hideseek'?'hideseek':'roam';
+    const room={
+      code,players:new Map(),mode:roomMode,hostId:null,
+      options:roomMode==='hideseek'?normalizeHideOptions(rawOptions):null,
+      game:roomMode==='hideseek'?{
+        phase:'lobby',round:0,startedAt:0,phaseEndsAt:0,lastClueAt:0,
+        roles:new Map(),lastSeekers:new Set(),stats:new Map(),summary:null,timer:null,
+      }:null,
+    };
+    rooms.set(code,room);return room;
   }
   function joinRoom(socket,message){
     const code=typeof message.code==='string'?message.code.trim().toUpperCase():'';
@@ -356,7 +575,7 @@ export function createCampusServer(options={}){
     }
     if(!resume&&occupiedSlots>=maxClients)return fail(socket,'联机人数已达上限，请稍后再试。');
     if(message.type!=='create'&&!codePattern.test(code))return fail(socket,'请输入 6 位房间码。');
-    const room=message.type==='create'?makeRoom():rooms.get(code);
+    const room=message.type==='create'?makeRoom(message.mode,message.options):rooms.get(code);
     if(!room)return fail(socket,'找不到这个房间，请核对房间码。');
     let player;
     if(resume){
@@ -375,21 +594,32 @@ export function createCampusServer(options={}){
       let slot=0;
       while(taken.has(slot))slot++;
       player={id:randomUUID(),token:randomUUID(),name,state:null,slot,room:room.code,
-        resumable:resumeMs>0&&message.resumable===true,lastChat:-Infinity};
+        resumable:resumeMs>0&&message.resumable===true,lastChat:-Infinity,lastWhistle:-Infinity};
       room.players.set(player.token,player);
       occupiedSlots++;
     }
     player.socket=socket;
     socket.player=player;
+    const hostAssigned=ensureHost(room);
+    if(room.mode==='hideseek'&&room.game&&(room.game.phase==='hiding'||room.game.phase==='seeking')&&!room.game.roles.has(player.id)){
+      room.game.roles.set(player.id,'spectator');
+    }
     const peers=[];
     for(const other of room.players.values()){
       if(other===player||!other.socket)continue;
-      const {id,name,state}=other;
-      peers.push({id,name,state});
+      const {id,name:peerName,state}=other;
+      peers.push({id,name:peerName,state:canSeePose(room,player.id,id)?state:null});
     }
-    send(socket,{type:'joined',code:room.code,peers,slot:player.slot,maxPeers,resumeMs,heartbeatMs,syncHz,
+    send(socket,{type:'joined',code:room.code,selfId:player.id,peers,slot:player.slot,maxPeers,resumeMs,heartbeatMs,syncHz,
+      mode:room.mode,hostId:room.hostId,options:room.options,game:gameSnapshot(room),
       token:player.resumable?player.token:undefined});
-    fan(room,{type:'peer',id:player.id,name:player.name,state:player.state},socket);
+    for(const other of room.players.values()){
+      if(other===player||!other.socket)continue;
+      send(other.socket,{type:'peer',id:player.id,name:player.name,state:canSeePose(room,other.id,player.id)?player.state:null});
+    }
+    if(room.mode==='hideseek'&&(hostAssigned||(room.game&&(room.game.phase==='hiding'||room.game.phase==='seeking')))){
+      broadcastGameState(room);
+    }
   }
   server.on('upgrade',(req,socket,head)=>{
     const reject=(status,reason)=>socket.end('HTTP/1.1 '+status+' '+reason+'\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
@@ -421,15 +651,89 @@ export function createCampusServer(options={}){
         if(socket.player)clearTimeout(idle);
       }else if(message.type==='chat'&&socket.player){
         const text=chatText(message.text);if(!text)return;
+        const {room:code,name,id}=socket.player, room=rooms.get(code);
+        if(room?.mode==='hideseek'&&room.game&&(room.game.phase==='hiding'||room.game.phase==='seeking')&&room.game.roles.get(id)==='spectator'){
+          send(socket,{type:'chat-notice',text:'观战中禁止发送消息。'});return;
+        }
         if(now-socket.player.lastChat<chatIntervalMs){send(socket,{type:'chat-notice',text:'发得太快了，请稍等一下。'});return}
         socket.player.lastChat=now;
-        const {room:code,name}=socket.player, room=rooms.get(code);
         if(room)fan(room,{type:'chat',name,text});
       }else if(message.type==='pose'&&socket.player){
         if(++poses>syncHz)return;
         const state=pose(message.state);if(!state)return;
         const me=socket.player;me.state=state;
-        const room=rooms.get(me.room);if(room)fan(room,{type:'pose',id:me.id,state},socket);
+        const room=rooms.get(me.room);if(!room)return;
+        if(room.mode==='hideseek'&&room.game?.phase==='seeking'){
+          const st=room.game.stats.get(me.id);
+          if(st){
+            st.lastZone=zoneAt(state[0],state[2]).name;
+            if(Math.hypot(state[0]-st.lastX,state[2]-st.lastZ)>1.6){
+              st.lastMoveAt=now;st.lastX=state[0];st.lastZ=state[2];
+            }
+          }
+        }
+        if(room.mode==='hideseek'&&room.game?.phase==='hiding'&&room.game.roles.get(me.id)==='hider'){
+          const raw=JSON.stringify({type:'pose',id:me.id,state});
+          for(const other of room.players.values()){
+            if(other.socket&&other.socket!==socket&&canSeePose(room,other.id,me.id))sendRaw(other.socket,raw);
+          }
+        }else{
+          fan(room,{type:'pose',id:me.id,state},socket);
+        }
+      }else if(message.type==='game-config'&&socket.player){
+        const me=socket.player,room=rooms.get(me.room);
+        if(!room||room.mode!=='hideseek'||room.hostId!==me.id)return;
+        if(room.game.phase==='hiding'||room.game.phase==='seeking')return;
+        room.options=normalizeHideOptions(message.options||message);
+        broadcastGameState(room);
+      }else if(message.type==='game-start'&&socket.player){
+        const me=socket.player,room=rooms.get(me.room);
+        if(room)startHideSeek(room,me);
+      }else if(message.type==='game-stop'&&socket.player){
+        const me=socket.player,room=rooms.get(me.room);
+        if(!room||room.mode!=='hideseek'||room.hostId!==me.id)return;
+        stopGameTimer(room);
+        room.game.phase='lobby';room.game.phaseEndsAt=0;room.game.roles.clear();room.game.summary=null;
+        broadcastGameState(room);
+        fan(room,{type:'chat-notice',text:'房主已结束躲猫猫，返回房间大厅。'});
+      }else if(message.type==='game-tag'&&socket.player){
+        const me=socket.player,room=rooms.get(me.room);
+        if(!room||room.mode!=='hideseek'||room.game?.phase!=='seeking')return;
+        if(room.game.roles.get(me.id)!=='seeker')return;
+        const targetId=typeof message.targetId==='string'?message.targetId:'';
+        if(!targetId||room.game.roles.get(targetId)!=='hider')return;
+        let target=null;
+        for(const p of room.players.values())if(p.id===targetId&&p.socket){target=p;break}
+        if(!target||!me.state||!target.state)return;
+        const dist=Math.hypot(me.state[0]-target.state[0],(me.state[1]-target.state[1])*.8,me.state[2]-target.state[2]);
+        if(dist>HIDE_DEFAULTS.tagReachServer)return;
+        const infected=room.options.caughtMode==='infect';
+        room.game.roles.set(target.id,infected?'seeker':'spectator');
+        const seekerStat=room.game.stats.get(me.id);
+        if(seekerStat)seekerStat.tags++;
+        const targetStat=room.game.stats.get(target.id);
+        const zoneName=zoneAt(target.state[0],target.state[2]).name;
+        if(targetStat){targetStat.caughtAt=now;targetStat.lastZone=zoneName;targetStat.tauntPendingUntil=0}
+        fan(room,{type:'game-tagged',seekerId:me.id,seekerName:me.name,targetId:target.id,targetName:target.name,zoneName,infected});
+        fan(room,{type:'chat-notice',text:`${me.name} 在「${zoneName}」抓住了 ${target.name}！${infected?'（已转为巡查员）':'（进入观战）'}`});
+        const remainingHiders=onlinePlayersOf(room).filter(p=>room.game.roles.get(p.id)==='hider').length;
+        if(!remainingHiders){
+          endHideSeek(room,'seekers','所有躲藏者均已被找到！');
+        }else{
+          broadcastGameState(room);
+        }
+      }else if(message.type==='game-whistle'&&socket.player){
+        const me=socket.player,room=rooms.get(me.room);
+        if(!room||room.mode!=='hideseek'||room.game?.phase!=='seeking')return;
+        if(room.game.roles.get(me.id)!=='hider'||!me.state)return;
+        if(now-(me.lastWhistle??-Infinity)<HIDE_DEFAULTS.whistleCooldownMs)return;
+        me.lastWhistle=now;
+        const st=room.game.stats.get(me.id);
+        if(st){st.whistles++;st.tauntPendingUntil=now+HIDE_DEFAULTS.tauntSurviveMs}
+        const z=zoneAt(me.state[0],me.state[2]);
+        fan(room,{type:'game-clue',kind:'taunt',zones:[z.id],zoneNames:[z.name],
+          ripples:[{x:me.state[0],y:me.state[1],z:me.state[2],strong:true}],
+          text:`有人在「${z.name}」挑衅地吹了一声响亮口哨！`});
       }
     });
     socket.on('error',error=>console.warn('WebSocket error',error.code));
@@ -447,6 +751,7 @@ export function createCampusServer(options={}){
     closing=true;
     clearInterval(heartbeat);
     for(const room of rooms.values()){
+      stopGameTimer(room);
       for(const player of room.players.values())clearTimeout(player.expiry);
     }
     for(const client of ws.clients)client.terminate();

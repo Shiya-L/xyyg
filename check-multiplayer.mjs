@@ -190,3 +190,95 @@ try{
   for(const socket of sockets)if(socket.readyState!==WebSocket.CLOSED)socket.terminate();
   await app.close();
 }
+
+// Hide-and-Seek room mode tests (fast hideSec=0.45s for quick CI verification)
+const hsApp=createCampusServer({...readSettings({MAX_CLIENTS:'12',MAX_ROOMS:'2',MAX_PEERS:'4',RESUME_MS:'600',HEARTBEAT_MS:'1000',CHAT_INTERVAL_MS:'100',SYNC_HZ:'30'}),guestbookFile:null,hideSec:0.45});
+const hsSockets=[];
+try{
+  hsApp.server.listen(0,'127.0.0.1');
+  await once(hsApp.server,'listening');
+  const hsHost='127.0.0.1:'+hsApp.server.address().port;
+  const hsOrigin='http://'+hsHost;
+  const hsUrl='ws://'+hsHost+'/play';
+  async function hsOpen(){
+    const socket=new WebSocket(hsUrl,{origin:hsOrigin});
+    socket.on('error',()=>{});
+    hsSockets.push(socket);
+    const messages=[],pending=new Set();
+    socket.on('message',data=>{
+      const p=JSON.parse(data.toString());messages.push(p);
+      for(const notify of pending)notify();
+    });
+    await once(socket,'open');
+    return {
+      socket,messages,
+      send:p=>socket.send(JSON.stringify(p)),
+      wait(type,pred=()=>true){
+        return new Promise((resolve,reject)=>{
+          let timer;
+          function fire(){
+            const i=messages.findIndex(p=>p.type===type&&pred(p));
+            if(i<0)return;
+            pending.delete(fire);clearTimeout(timer);resolve(messages.splice(i,1)[0]);
+          }
+          pending.add(fire);timer=setTimeout(()=>{pending.delete(fire);reject(new Error('No '+type+' message'))},2200);fire();
+        });
+      }
+    };
+  }
+  const p1=await hsOpen(),p2=await hsOpen(),p3=await hsOpen();
+  p1.send({type:'create',name:'房主A',mode:'hideseek',options:{seekSec:180,caughtMode:'spectate'}});
+  const j1=await p1.wait('joined');
+  assert.equal(j1.mode,'hideseek');
+  assert.equal(j1.hostId,j1.selfId);
+  assert.equal(j1.options.seekSec,180);
+  assert.equal(j1.options.caughtMode,'spectate');
+  p2.send({type:'join',name:'玩家B',code:j1.code});
+  const j2=await p2.wait('joined');
+  assert.equal(j2.mode,'hideseek');
+  await p1.wait('peer');
+  p1.send({type:'game-start'});
+  const gs1=await p1.wait('game-state',m=>m.game?.phase==='hiding');
+  await p2.wait('game-state',m=>m.game?.phase==='hiding');
+  const seeker=gs1.game.roles[j1.selfId]==='seeker'?{cli:p1,id:j1.selfId}:{cli:p2,id:j2.selfId};
+  const hider=gs1.game.roles[j1.selfId]==='hider'?{cli:p1,id:j1.selfId}:{cli:p2,id:j2.selfId};
+  // Hider pose MUST be hidden from seeker during hiding phase
+  const hiderHidePose=[12,0.025,-80,0,0,0,-1,0,1,0,1,0.02,0];
+  hider.cli.send({type:'pose',state:hiderHidePose});
+  await new Promise(r=>setTimeout(r,120));
+  assert.equal(seeker.cli.messages.some(m=>m.type==='pose'&&m.id===hider.id),false,'seeker must not receive hider pose during hiding phase');
+  // Mid-match joiner becomes spectator and cannot chat
+  p3.send({type:'join',name:'观战C',code:j1.code});
+  const j3=await p3.wait('joined');
+  assert.equal(j3.game.roles[j3.selfId],'spectator');
+  p3.send({type:'chat',text:'我看到他在广场！'});
+  const banNotice=await p3.wait('chat-notice');
+  assert.match(banNotice.text,/观战中禁止发送消息/);
+  assert.equal(p1.messages.some(m=>m.type==='chat'&&m.name==='观战C'),false,'spectator chat must not broadcast');
+  // Wait for automatic transition to seeking phase + pose flush to seeker
+  await p1.wait('game-state',m=>m.game?.phase==='seeking');
+  const flushed=await seeker.cli.wait('pose',m=>m.id===hider.id);
+  assert.deepEqual(flushed.state,hiderHidePose,'hider pose flushed to seeker when seeking begins');
+  // Whistle clue broadcast works for hider
+  hider.cli.send({type:'game-whistle'});
+  const whistle=await seeker.cli.wait('game-clue',m=>m.kind==='taunt');
+  assert.equal(whistle.ripples.length,1);
+  // Seeker cannot tag from far away
+  seeker.cli.send({type:'pose',state:[-20,0.025,-80,0,0,0,-1,0,1,0,0,0,1]});
+  await new Promise(r=>setTimeout(r,60));
+  seeker.cli.send({type:'game-tag',targetId:hider.id});
+  await new Promise(r=>setTimeout(r,80));
+  assert.equal(seeker.cli.messages.some(m=>m.type==='game-tagged'),false,'far tag must be rejected');
+  // Seeker moves within range and tags hider -> match ends with seekers winning
+  seeker.cli.send({type:'pose',state:[10,0.025,-80,0,0,0,-1,0,1,0,0,0,1]});
+  await new Promise(r=>setTimeout(r,60));
+  seeker.cli.send({type:'game-tag',targetId:hider.id});
+  const tagged=await hider.cli.wait('game-tagged');
+  assert.equal(tagged.targetId,hider.id);
+  const ended=await p1.wait('game-state',m=>m.game?.phase==='ended');
+  assert.equal(ended.game.summary.winner,'seekers');
+  console.log('Hide-and-Seek: room mode, hiding pose shielding, spectator chat ban, whistle clues, distance-checked tagging, and match end passed.');
+}finally{
+  for(const socket of hsSockets)if(socket.readyState!==WebSocket.CLOSED)socket.terminate();
+  await hsApp.close();
+}

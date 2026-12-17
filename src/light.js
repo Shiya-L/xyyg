@@ -5,6 +5,7 @@ const times=[
   {title:'日落',zenith:0x786fac,haze:0xffb57b,sky:0xe1d9fa,ground:0xffbfa1,skyPower:1.37,color:0xffb164,intensity:3.18,sun:[-540,170,-125],fog:0xf5be99,density:.00194},
   {title:'晚自习',zenith:0x0b1435,haze:0x516386,sky:0x94b7fb,ground:0x968eaf,skyPower:.67,color:0xb7d8ff,intensity:.4,sun:[-260,350,170],fog:0x29334f,density:.00243}
 ];
+const DEEP_NIGHT={title:'深夜熄灯',zenith:0x050814,haze:0x11192e,sky:0x3b4d78,ground:0x1c2030,skyPower:.13,color:0x6b88c4,intensity:.09,sun:[-260,350,170],fog:0x080d1a,density:.0068};
 export function localTimePreset(date=new Date()){
   const h=date.getHours()+date.getMinutes()/60;
   if(h>=6&&h<17)return 0;
@@ -49,22 +50,38 @@ export function lighting(scene,renderer,world,compact){
     }`
   }));
   dome.renderOrder=100;scene.add(dome);
-  let activePreset=0;
-  function change(mode){
-    const auto=mode===3;
-    const i=auto?localTimePreset():mode;
-    activePreset=i;
-    const state=times[i];
+  let activePreset=0,lastMode=0,deepNight=false;
+  function applyState(state,isNight,nightAmount){
     sky.color.setHex(state.sky);sky.groundColor.setHex(state.ground);sky.intensity=state.skyPower;
     sun.color.setHex(state.color);sun.intensity=state.intensity;
     sun.position.set(...state.sun).add(sun.target.position);
     uniforms.topColor.value.setHex(state.zenith);uniforms.lowColor.value.setHex(state.haze);
-    uniforms.night.value=i===2?.95:0;uniforms.sunDir.value.set(...state.sun).normalize();
+    uniforms.night.value=nightAmount;uniforms.sunDir.value.set(...state.sun).normalize();
     scene.fog=new T.FogExp2(state.fog,state.density);
     scene.background=scene.fog.color;
-    world.night(i===2);
+    world.night(isNight);
     renderer.shadowMap.needsUpdate=true;
+  }
+  function change(mode){
+    lastMode=mode;
+    const auto=mode===3;
+    const i=auto?localTimePreset():mode;
+    activePreset=i;
+    if(deepNight){
+      applyState(DEEP_NIGHT,true,1);
+      return DEEP_NIGHT.title;
+    }
+    const state=times[i];
+    applyState(state,i===2,i===2?.95:0);
     return auto?'跟随本地时间 · '+state.title:state.title;
   }
-  return {change,dome,preset:()=>activePreset};
+  function setDeepNight(on){
+    const next=!!on;
+    if(deepNight===next)return false;
+    deepNight=next;
+    if(deepNight)applyState(DEEP_NIGHT,true,1);
+    else change(lastMode);
+    return true;
+  }
+  return {change,setDeepNight,dome,preset:()=>deepNight?2:activePreset,isDeepNight:()=>deepNight};
 }

@@ -94,13 +94,21 @@ export function makeWalker(scene,initialSkin='classic'){
     for(let i=0;i<2;i++){standingLegs[i].visible=!sitting;sittingLegs[i].visible=sitting}
   }
   return {root,setSkin,sitPose(){
-    bend(true);root.rotation.x=0;
+    bend(true);root.rotation.x=0;root.scale.set(1,1,1);
     for(let i=0;i<2;i++){
       arms[i].rotation.set(-.35,0,0);
       legs[i].rotation.set(-Math.PI/2,0,0);
     }
+  },crouchPose(phase,gain){
+    bend(false);root.rotation.x=.22;root.scale.set(1.04,.58,1.04);
+    const swing=Math.sin(phase)*gain*.65;
+    for(let i=0;i<2;i++){
+      const side=i===0?-1:1;
+      arms[i].rotation.set(side*swing-.25,0,0);
+      legs[i].rotation.set(-side*swing,0,0);
+    }
   },dispose(){root.removeFromParent();root.traverse(part=>part.geometry?.dispose())},pose(phase,gain,jump=-1){
-    bend(false);root.rotation.x=0;
+    bend(false);root.rotation.x=0;root.scale.set(1,1,1);
     const swing=Math.sin(phase)*gain*1.20;
     const air=jump>=0?Math.sin(Math.PI*jump):0;
     for(let i=0;i<2;i++){
@@ -110,7 +118,7 @@ export function makeWalker(scene,initialSkin='classic'){
     }
   },flyPose(phase,motion){
     const {lean,arms:armPitch,legs:legPitch}=creativeFlightPose(phase,motion);
-    bend(false);root.rotation.x=lean;
+    bend(false);root.rotation.x=lean;root.scale.set(1,1,1);
     for(let i=0;i<2;i++){
       const side=i===0?-1:1;
       arms[i].rotation.set(armPitch[i],0,side*(.05+.07*motion));

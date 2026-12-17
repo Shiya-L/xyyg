@@ -18,6 +18,7 @@ import {northWall,eastGate,entryDisplay,displayCeiling} from './site-plan.js';
 import {createCampusAudio} from './audio-ambience.js';
 import {createPomodoro} from './pomodoro.js';
 import {createGuestbook} from './guestbook.js';
+import {createHideSeek} from './hide-seek.js';
 
 const $=selector=>document.querySelector(selector), canvas=$('#campus');
 const clamp=T.MathUtils.clamp, lerp=T.MathUtils.lerp;
@@ -206,6 +207,7 @@ async function start(){
     canvas.dataset.height=flightAlt.toFixed(2);
   }
   function toggleFreeFlight(){
+    if(hideSeek?.isActive())return;
     if(!ground()||seated||isDialog()||landing)return;
     cancel();lastSpace=-Infinity;
     const floor=flightFloor(walker.x,walker.z);
@@ -276,7 +278,17 @@ async function start(){
     const k=(key,label)=>`<span><kbd>${key}</kbd> ${label}</span>`;
     const sep='<span class="h-sep">·</span>';
     if(compact){
-      $('#hint').textContent=!ground()?'拖动旋转 · 双指缩放 · 双击地面步行':'摇杆移动 · 滑动转头';
+      $('#hint').textContent=hideSeek?.isActive()
+        ?(hideSeek.isSeeker()?'巡查员 · 摇杆移动 · 点按钮手电/抓捕':hideSeek.isHider()?'躲藏者 · 摇杆移动 · 蹲伏/入座/口哨':'观战中（禁言）')
+        :(!ground()?'拖动旋转 · 双指缩放 · 双击地面步行':'摇杆移动 · 滑动转头');
+    }else if(hideSeek?.isActive()){
+      if(hideSeek.isSpectator()){
+        $('#hint').innerHTML=['<span>观战视角</span>','<span>拖动旋转</span>','<span>滚轮缩放</span>','<span>观战期间禁言</span>'].join(sep);
+      }else if(hideSeek.isSeeker()){
+        $('#hint').innerHTML=[k('WASD','移动'),k('Q','手电'),k('E','抓捕'),k('V','视角'),k('M','地图')].join(sep);
+      }else{
+        $('#hint').innerHTML=[k('WASD','移动'),k('C','蹲伏'),k('E','口哨'),k('F','入座'),k('V','视角')].join(sep);
+      }
     }else if(!ground()){
       $('#hint').innerHTML=['<span>拖动旋转</span>','<span>滚轮缩放</span>','<span>双击步行</span>',k('?','快捷键')].join(sep);
     }else if(seated){
@@ -330,17 +342,18 @@ async function start(){
       prevMouse=[e.clientX,e.clientY];
     }
   });
-  const isDialog=()=>guide.open||manual.open||$('#room-dialog').open||$('#chat-dialog').open||$('#skin-dialog').open||$('#guestbook-dialog').open;
+  const isDialog=()=>guide.open||manual.open||$('#room-dialog').open||$('#chat-dialog').open||$('#skin-dialog').open||$('#guestbook-dialog').open||$('#hs-summary').open;
   let lastMapX=NaN,lastMapZ=NaN,lastMapYaw=NaN,lastMapIndex=-1,lastMapPeers='';
   const map=(full=false)=>{
     let s=ground()?walker:orbit;
     const peers=multiplayer.getPeers();
-    const peerSig=peers.map(p=>p.id+':'+Math.round(p.x)+','+Math.round(p.z)).join('|');
+    const overlay=hideSeek.getMapOverlay();
+    const peerSig=peers.map(p=>p.id+':'+Math.round(p.x)+','+Math.round(p.z)).join('|')+'|'+(overlay?.flashZones?.length||0);
     if(!full){
-      if(index===lastMapIndex&&peerSig===lastMapPeers&&Math.hypot(s.x-lastMapX,s.z-lastMapZ)<.45&&Math.abs(s.yaw-lastMapYaw)<.03)return;
+      if(!overlay?.flashZones?.length&&index===lastMapIndex&&peerSig===lastMapPeers&&Math.hypot(s.x-lastMapX,s.z-lastMapZ)<.45&&Math.abs(s.yaw-lastMapYaw)<.03)return;
       lastMapX=s.x;lastMapZ=s.z;lastMapYaw=s.yaw;lastMapIndex=index;lastMapPeers=peerSig;
     }
-    drawMap(full,s.x,s.z,s.yaw,index,peers);
+    drawMap(full,s.x,s.z,s.yaw,index,peers,overlay);
   };
   onBakedTextureReady(key=>{
     if(key==='map-small'||key==='map-large'){
@@ -424,6 +437,10 @@ async function start(){
     updateUI();
   }
   function toggleView(){
+    if(hideSeek.isActive()){
+      toast(hideSeek.isSpectator()?'观战期间保持航拍视角':'躲猫猫进行中，禁止切换航拍模式');
+      return;
+    }
     if(ground()){
       if(index===10)select(11,'fly');
       else if(index===7)select(6,'fly');
@@ -478,6 +495,7 @@ async function start(){
         return;
       }
       beforeSeat={...walker};
+      hideSeek.clearCrouch();
       walker={x:next.x,z:next.z,yaw:next.yaw,pitch:.04};
       seatCamera=1;seated=next;keys.clear();stopStick();stepGain=0;
     }
@@ -587,6 +605,7 @@ async function start(){
   campusStatusTimer=setInterval(()=>{if(!document.hidden)refreshCampusStatus()},15000);
 
   function teleportToPeer(peer){
+    if(hideSeek.isActive()){toast('躲猫猫进行中禁止传送');return}
     if(guide.open)guide.close();
     cancel();resetFreeFlight();seated=null;beforeSeat=null;mapMoved=false;jump=-1;followDepth=0;resetMouse();
     mode='walk';
@@ -599,11 +618,76 @@ async function start(){
     dirty=true;
   }
 
+  const hideSeek=createHideSeek({
+    scene,audio,clear:world.clear,toast,
+    send:payload=>multiplayer.sendGame(payload),
+    onDeepNight(on){
+      light.setDeepNight(on);
+      audio.setMode(light.preset());
+      dirty=true;
+    },
+    onForceMode({phase:ph,role,roleChanged}){
+      for(const d of [guide,manual,skinDialog,$('#guestbook-dialog'),$('#room-dialog')])if(d?.open)d.close();
+      cancel();resetFreeFlight();seated=null;beforeSeat=null;jump=-1;followDepth=0;keys.clear();stopStick();
+      if(ph==='hiding'){
+        if(role==='spectator'){
+          select(0,'fly',false);
+        }else{
+          mode='walk';mapMoved=true;
+          if(role==='seeker'){
+            releaseLook();
+            const [sx,sz]=safe(0,-34);
+            walker={x:sx,z:sz,yaw:0,pitch:.04};
+          }else{
+            const [hx,hz]=safe((Math.random()-.5)*12,-96+(Math.random()-.5)*8);
+            walker={x:hx,z:hz,yaw:Math.random()*PI*2-PI,pitch:.04};
+          }
+          nearestPlace();
+        }
+      }else if(ph==='seeking'){
+        if(role==='spectator'){
+          releaseLook();mode='fly';mapMoved=true;
+          orbit={x:walker.x,z:walker.z,r:96,yaw:walker.yaw,down:.72};
+        }else{
+          mode='walk';
+          if(role==='seeker'&&!roleChanged)walker.pitch=.02;
+          nearestPlace();
+        }
+      }else{
+        releaseLook();
+      }
+      updateUI();
+      dirty=true;
+    },
+    onRefreshUI(){
+      lastMapIndex=-1;
+      updateUI();
+      if(guide.open)map(true);
+    },
+  });
+
   const multiplayer=createMultiplayer({scene,dirty:()=>{dirty=true},canOpenChat:()=>!isDialog(),getSkin:()=>selectedSkin,
     onChatClosed(){keys.clear();canvas.focus({preventScroll:true})},
     prepare(){releaseLook();cancel();keys.clear();stopStick();touchLift=0;lastSpace=-Infinity},
     onTeleportPeer:teleportToPeer,
     onStatusChange(){refreshCampusStatus();lastMapIndex=-1;if(guide.open)map(true)},
+    onGameState:payload=>hideSeek.applyState(payload),
+    onGameClue:msg=>hideSeek.onClue(msg),
+    onGameTagged:msg=>hideSeek.onTagged(msg),
+    onDisconnected:()=>hideSeek.reset(),
+    canTeleport:()=>!hideSeek.isActive(),
+    canSeeOnMap:id=>hideSeek.canSeePeerOnMap(id),
+    canSeeNametag:id=>hideSeek.canSeePeerNametag(id),
+    getGameMeta:()=>({
+      phase:hideSeek.phase(),
+      active:hideSeek.isActive(),
+      isHost:hideSeek.isHost(),
+      hostId:hideSeek.getHostId(),
+      myRole:hideSeek.myRole(),
+      isSpectator:hideSeek.isSpectator(),
+      options:hideSeek.getOptions(),
+      roles:hideSeek.getGame()?.roles||{},
+    }),
     onJoined(slot){
       select(2,'walk',false);
       const x=spots[2].walk[0]+(slot%4)*2.3,z=spots[2].walk[1]-Math.floor(slot/4)*3.4;
@@ -622,12 +706,16 @@ async function start(){
   const radians=2*PI;
   const compactNumber=n=>Math.round(n*1000)/1000;
   function multiplayerPose(){
-    const {x,z,yaw}=walker,{step,height,offGround}=walkerHeight(x,z);
+    const {x,z,yaw,pitch}=walker,{step,height,offGround}=walkerHeight(x,z);
     const phase=reduce?0:((offGround?flyPhase:stride)%radians+radians)%radians;
     const body=[compactNumber(x),compactNumber(seated?seated.top-SEATED_HIP:step+.025+height),compactNumber(z),
       Math.atan2(Math.sin(seated?.yaw??yaw),Math.cos(seated?.yaw??yaw)),phase,compactNumber(offGround?flyBlend:stepGain),
       compactNumber(offGround?-1:jump),Number(offGround),Number(ground())];
-    if(seated)body.push(1);
+    if(hideSeek.isMode()){
+      body.push(seated?1:0,hideSeek.isCrouching()?1:0,compactNumber(clamp(pitch,-1.55,1.55)),hideSeek.isFlashOn()?1:0);
+    }else if(seated){
+      body.push(1);
+    }
     return body;
   }
   function positionCamera(){
@@ -638,7 +726,8 @@ async function start(){
       camera.fov=camera.aspect<1?75:70;camera.near=.055;
       const {x,z,yaw,pitch}=walker;
       const {step,height,offGround,inside}=walkerHeight(x,z);
-      const eye=step+1.57+height;
+      const crouched=hideSeek.isCrouching();
+      const eye=step+(crouched?1.02:1.57)+height;
       if(seated&&view==='third-front'){
         // Desks block the walking camera at floor level. Frame the seated
         // character above them, looking from the inside of the classroom.
@@ -696,7 +785,11 @@ async function start(){
         avatar.root.position.set(x,step+.025+height,z);
         avatar.root.rotation.y=yaw;
         if(offGround)avatar.flyPose(reduce?0:flyPhase,flyBlend);
-        else avatar.pose(stride,reduce?0:stepGain,jump,key('ShiftLeft','ShiftRight'));
+        else if(crouched&&avatar.crouchPose)avatar.crouchPose(stride,reduce?0:stepGain);
+        else{
+          if(avatar.root.scale.y!==(crouched?.62:1))avatar.root.scale.set(1,crouched?.62:1,1);
+          avatar.pose(stride,reduce?0:stepGain,jump,key('ShiftLeft','ShiftRight'));
+        }
       }
       avatar.look?.(pitch,seated?yaw-seated.yaw:0);
     }else if(spots[index].galleryHeight&&!mapMoved){
@@ -761,7 +854,7 @@ async function start(){
     for(let pin of pins){
       const {element,anchor,i}=pin;
       let visible=false,rx=0,ry=0;
-      if(!(taken.length>=(innerWidth<740?3:6)||!showTags||i===index||ground()&&spots[index].indoor)&&
+      if(!(hideSeek.isActive()||taken.length>=(innerWidth<740?3:6)||!showTags||i===index||ground()&&spots[index].indoor)&&
          !(ground()&&index===11&&i!==10&&origin.z< -86&&origin.z> -93)&&
          !(ground()&&index===12&&i===2)){
         if(i===10)anchor.set(...(ground()?[82.55,3.34,-92.6]:spots[10].pin));
@@ -799,7 +892,7 @@ async function start(){
   for(const [i,s] of spots.entries()){
     const el=document.createElement('button');
     el.innerHTML='<b>'+indexText(i)+'</b>'+s.name;
-    el.onclick=()=>select(i);$('#list').append(el);
+    el.onclick=()=>{if(hideSeek.isActive()&&!hideSeek.isSpectator()){toast('躲猫猫进行中禁止传送');return}select(i)};$('#list').append(el);
     if(!s.pin&&!s.indoor)continue;
     const element=document.createElement('button');
     element.className='pin';element.innerHTML='<span>'+(i===7?'进入教室':s.name)+'</span>';
@@ -834,6 +927,7 @@ async function start(){
     if(active)list.scrollTop=active.offsetTop-list.clientHeight/2;
   }
   large.onclick=e=>{
+    if(hideSeek.isActive()&&!hideSeek.isSpectator()){toast('躲猫猫进行中仅可查看地图认路');return}
     const r=large.getBoundingClientRect();
     let [x,z]=fromMap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
     const peerHit=drawMap.hitPeer(x,z,multiplayer.getPeers());
@@ -846,7 +940,7 @@ async function start(){
     else {orbit.x=x;orbit.z=z;orbit.r=135;orbit.down=.81;mapMoved=true}
     dirty=true;
   };
-  $('#time').onclick=()=>applyTimeMode(time+1,true);
+  $('#time').onclick=()=>{if(hideSeek.isActive()){toast('躲猫猫期间已锁定深夜熄灯夜景');return}applyTimeMode(time+1,true)};
   $('#audio').onclick=()=>{
     const on=audio.setEnabled(!audio.isEnabled());
     syncAudioBtn();
@@ -916,13 +1010,14 @@ async function start(){
   $('#mini').onclick=openMap;
   $('#walk').onclick=()=>{if(!ground())toggleView()};
   $('#fly').onclick=()=>{if(ground())toggleView()};
-  $('#reset').onclick=()=>select(0,'fly');
+  $('#reset').onclick=()=>{if(!hideSeek.isActive())select(0,'fly')};
   $('#play').onclick=()=>{
+    if(hideSeek.isActive())return;
     play(!tour);
     if(tour)select(index,'fly',false,true);
   };
-  $('#prev').onclick=()=>select(index-1,spots[index].indoor?returnView:mode);
-  $('#next').onclick=()=>select(index+1,spots[index].indoor?returnView:mode);
+  $('#prev').onclick=()=>{if(!hideSeek.isActive())select(index-1,spots[index].indoor?returnView:mode)};
+  $('#next').onclick=()=>{if(!hideSeek.isActive())select(index+1,spots[index].indoor?returnView:mode)};
   $('#help').onclick=()=>{releaseLook();cancel();manual.showModal()};
   $('#tags').onclick=()=>{showTags=!showTags;updateUI()};
   $('#full').onclick=async()=>{
@@ -966,14 +1061,19 @@ async function start(){
     dirty=true;
   };
   canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>pointers.delete(e.pointerId);
-  canvas.onclick=e=>{if(!compact&&e.button===0)captureMouse()};
+  canvas.onclick=e=>{
+    if(hideSeek.isSeeker()&&hideSeek.phase()==='seeking'&&hideSeek.hasTagTarget()&&(mouseLocked()||hoverLook)&&e.button===0){
+      hideSeek.tryTag();return;
+    }
+    if(!compact&&e.button===0)captureMouse();
+  };
   canvas.onwheel=e=>{
     e.preventDefault();cancel();
     if(!ground())orbit.r=clamp(orbit.r*Math.exp(clamp(e.deltaY*.00125,-.55,.55)),23,690);
 
   };
   canvas.ondblclick=e=>{
-    if(ground())return;
+    if(ground()||hideSeek.isActive())return;
     const ray=new T.Raycaster(),out=v(0,0,0);
     ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},camera);
     if(ray.ray.intersectPlane(new T.Plane(v(0,1,0),0),out)&&out.x>-278&&out.x<305&&out.z>northWall+1&&out.z<22){
@@ -996,6 +1096,17 @@ async function start(){
     if(e.code==='KeyT'&&!e.repeat&&!e.target.closest?.('input,textarea,[contenteditable]')&&multiplayer.openChat()){
       e.preventDefault();return;
     }
+    if(e.code==='KeyQ'&&hideSeek.isSeeker()&&!e.repeat){
+      e.preventDefault();if(hideSeek.toggleFlashlight())dirty=true;return;
+    }
+    if(e.code==='KeyE'&&hideSeek.isActive()&&!e.repeat){
+      if(hideSeek.isSeeker()&&hideSeek.tryTag()){e.preventDefault();return}
+      if(hideSeek.isHider()&&hideSeek.sendWhistle()){e.preventDefault();return}
+    }
+    if((e.code==='KeyC'||e.code==='ControlLeft'||e.code==='ControlRight')&&hideSeek.isHider()&&!e.repeat){
+      e.preventDefault();if(hideSeek.toggleCrouch(!!seated))dirty=true;return;
+    }
+    if(hideSeek.isBlinded())return;
     if(ground()&&(e.code==='F5'||e.code==='KeyV')){e.preventDefault();if(!e.repeat)cycleView();return}
     if(motionKeys.includes(e.code)){e.preventDefault();cancel();keys.add(e.code)}
     if(e.code==='ShiftLeft'||e.code==='ShiftRight')keys.add(e.code);
@@ -1003,23 +1114,23 @@ async function start(){
       e.preventDefault();keys.add('Space');
       if(e.repeat)return;
       const now=performance.now();
-      if(now-lastSpace<=280)toggleFreeFlight();
+      if(!hideSeek.isActive()&&now-lastSpace<=280)toggleFreeFlight();
       else {lastSpace=now;startJump()}
       return;
     }
     if(e.repeat)return;
     if(e.code==='Space'&&seated&&e.target.tagName!=='BUTTON'){e.preventDefault();return}
     if(e.code==='Space'&&(e.target.tagName!=='BUTTON'||e.target.id==='fly'||e.target.id==='walk')){e.preventDefault();toggleView()}
-    if(e.code==='KeyC'&&!e.repeat)select(10);
+    if(e.code==='KeyC'&&!e.repeat){if(!hideSeek.isActive())select(10)}
     if(e.code==='KeyF'&&ground()){e.preventDefault();seatView();return}
     if(e.code==='KeyM')openMap();
-    if(e.code==='KeyN')applyTimeMode(time+1,true);
+    if(e.code==='KeyN'&&!hideSeek.isActive())applyTimeMode(time+1,true);
     if(e.code==='KeyB')$('#audio').click();
     if(e.code==='KeyG')guestbook.open();
-    if(e.code==='KeyP'){pomodoro.toggle();updateUI()}
+    if(e.code==='KeyP'&&!hideSeek.isActive()){pomodoro.toggle();updateUI()}
     if(e.code==='KeyL')$('#share').click();
-    if(e.code==='BracketLeft')select(index-1,spots[index].indoor?returnView:mode);
-    if(e.code==='BracketRight')select(index+1,spots[index].indoor?returnView:mode);
+    if(e.code==='BracketLeft'&&!hideSeek.isActive())select(index-1,spots[index].indoor?returnView:mode);
+    if(e.code==='BracketRight'&&!hideSeek.isActive())select(index+1,spots[index].indoor?returnView:mode);
     if(e.key==='?'||(e.code==='Slash'&&e.shiftKey)){e.preventDefault();releaseLook();cancel();manual.showModal();return}
     if(e.code==='KeyH'){
       const hidden=document.body.classList.toggle('clean');
@@ -1069,13 +1180,17 @@ async function start(){
         else updateFlightUI();
         dirty=true;
       }
-      const x=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+stickX;
-      const z=key('KeyS','ArrowDown')-key('KeyW','ArrowUp')+stickY;
+      const x=hideSeek.isBlinded()?0:key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+stickX;
+      const z=hideSeek.isBlinded()?0:key('KeyS','ArrowDown')-key('KeyW','ArrowUp')+stickY;
       if(x||z){
-        const speed=dt*(key('ShiftLeft','ShiftRight')?2.35:1)/Math.max(1,Math.hypot(x,z));
+        const speed=dt*(key('ShiftLeft','ShiftRight')&&!hideSeek.isCrouching()?2.35:1)/Math.max(1,Math.hypot(x,z));
         if(ground()){
           if(freeFly){const pace=dt*28/Math.max(1,Math.hypot(x,z));move(x*pace,z*pace)}
-          else if(!landing){const pace=index===10||index===11?2.5:5;move(x*speed*pace,z*speed*pace)}
+          else if(!landing){
+            const basePace=index===10||index===11?2.5:5;
+            const pace=basePace*hideSeek.speedMultiplier();
+            move(x*speed*pace,z*speed*pace);
+          }
         }
         else pan(x*speed*orbit.r*.36,z*speed*orbit.r*.36);
         dirty=true;
@@ -1093,6 +1208,7 @@ async function start(){
     if(jump>=0){jump+=dt/JUMP_TIME;if(jump>=1)jump=-1;dirty=true;}
     if(stepGain>.001){stepGain*=Math.exp(-dt*8);if(ground()&&!seated)dirty=true;}
     if(multiplayer.tick(now,dt,multiplayerPose))dirty=true;
+    if(hideSeek.tick(now,dt,{walker,walkerY:walkerHeight(walker.x,walker.z).step,camera,viewIndex:activeViewIndex(),peers:multiplayer.getRawPeers()}))dirty=true;
     const inClass19View=index===10||(camera.position.x>66&&camera.position.x<92&&camera.position.z>-110&&camera.position.z<-86&&camera.position.y<10);
     if(inClass19View&&!document.hidden&&world.updateClock(Date.now()))dirty=true;
     const animate=!reduce&&!document.hidden&&!isDialog()&&now-lastPaint>85&&camera.position.distanceToSquared(flagOrigin)<46000;

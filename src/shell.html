@@ -77,6 +77,28 @@
 <div id="crosshair" aria-hidden="true"></div>
 <div id="seat-prompt" hidden></div>
 <div id="flight-status" class="glass" hidden></div>
+<div id="hs-pulse" aria-hidden="true"></div>
+<div id="hs-hud" hidden>
+  <div class="hs-bar glass">
+    <span id="hs-role">躲藏者</span>
+    <strong id="hs-timer">05:00</strong>
+    <span id="hs-alive">存活 0 · 巡查 0</span>
+  </div>
+  <div id="hs-clue" class="glass" role="status" hidden></div>
+</div>
+<div id="hs-blind" hidden>
+  <div class="hs-blind-box">
+    <p id="hs-blind-title">你是本局巡查员 · 闭眼倒计时</p>
+    <strong id="hs-blind-timer">35</strong>
+    <small>倒计时结束将全校熄灯，你可以点亮手电筒（Q）开始搜捕！</small>
+  </div>
+</div>
+<div id="hs-actions" hidden>
+  <button id="hs-flash-btn" class="glass" type="button" aria-pressed="true" hidden>手电：开<kbd class="key">Q</kbd></button>
+  <button id="hs-tag-btn" class="glass" type="button" disabled hidden>靠近抓捕<kbd class="key">E</kbd></button>
+  <button id="hs-crouch-btn" class="glass" type="button" aria-pressed="false" hidden>蹲伏<kbd class="key">C</kbd></button>
+  <button id="hs-whistle-btn" class="glass" type="button" hidden>挑衅口哨<kbd class="key">E</kbd></button>
+</div>
 <div id="walker-actions" hidden><button id="walker-view" class="glass" title="V / F5 切换视角" aria-label="切换步行视角">第三人称 · 背视<kbd class="key">V</kbd></button><button id="skin-toggle" class="glass" type="button" aria-haspopup="dialog">换装</button><button id="walker-jump" class="glass" title="Space 跳跃">跳跃<kbd class="key">Space</kbd></button><button id="walker-flight" class="glass" title="室外双击空格起飞或降落" aria-pressed="false">起飞<kbd class="key">2×Space</kbd></button><button id="walker-up" class="glass" hidden>上升<kbd class="key">Space</kbd></button><button id="walker-down" class="glass" hidden>下降<kbd class="key">Shift</kbd></button></div>
 <dialog id="guide">
   <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>
@@ -96,11 +118,39 @@
       <input id="room-name" maxlength="32" placeholder="输入昵称" autocomplete="off">
       <label for="room-code">房间码 <small>创建新房间可留空</small></label>
       <input id="room-code" maxlength="6" placeholder="6 位房间码" spellcheck="false" autocapitalize="characters" autocomplete="off">
+      <fieldset class="room-mode-pick">
+        <legend>建房模式 <small>加入已有房间时自动跟随房主</small></legend>
+        <label class="mode-opt"><input type="radio" name="room-mode" value="roam" checked><span><strong>自由漫游</strong><small>逛校园、聊天、一起拍照打卡</small></span></label>
+        <label class="mode-opt"><input type="radio" name="room-mode" value="hideseek"><span><strong>校园躲猫猫</strong><small>深夜手电 · 全校开放 · 2–8 人</small></span></label>
+      </fieldset>
+      <div id="room-hs-create" class="hs-opts" hidden>
+        <label>单局时长
+          <select id="hs-create-sec"><option value="180">3 分钟</option><option value="300" selected>5 分钟（推荐）</option><option value="420">7 分钟</option></select>
+        </label>
+        <label>被抓后
+          <select id="hs-create-caught"><option value="infect" selected>加入搜捕（感染）</option><option value="spectate">进入观战（禁言）</option></select>
+        </label>
+      </div>
       <div class="room-buttons"><button type="button" id="room-create">创建房间</button><button type="button" id="room-join">加入房间</button></div>
     </div>
   </form>
   <div id="room-active" hidden>
-    <div class="room-codebox"><div><small>房间码</small><strong id="room-current"></strong></div><span id="room-count"></span></div>
+    <div class="room-codebox"><div><small id="room-mode-label">房间码</small><strong id="room-current"></strong></div><span id="room-count"></span></div>
+    <div id="room-hs-panel" hidden>
+      <div class="hs-panel-head"><strong>校园躲猫猫 · 深夜手电</strong><span id="room-hs-status">等待房主开局</span></div>
+      <div id="room-hs-opts" class="hs-opts">
+        <label>单局时长
+          <select id="hs-opt-sec"><option value="180">3 分钟</option><option value="300">5 分钟</option><option value="420">7 分钟</option></select>
+        </label>
+        <label>被抓后
+          <select id="hs-opt-caught"><option value="infect">加入搜捕</option><option value="spectate">进入观战</option></select>
+        </label>
+      </div>
+      <div class="room-buttons hs-ctrl-btns">
+        <button type="button" id="hs-start-btn">开始躲猫猫</button>
+        <button type="button" id="hs-stop-btn" hidden>结束本局</button>
+      </div>
+    </div>
     <ul id="room-players" aria-label="房间里的玩家"></ul>
     <div class="room-buttons"><button type="button" id="room-copy">复制邀请链接</button><button type="button" id="room-leave">离开房间</button></div>
   </div>
@@ -184,6 +234,14 @@
     </form>
   </div>
 </dialog>
+<dialog id="hs-summary" aria-labelledby="hs-sum-winner">
+  <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>
+  <h2 id="hs-sum-winner">本局结束</h2>
+  <p id="hs-sum-reason" class="hs-sum-reason"></p>
+  <p id="hs-sum-mvp" class="hs-sum-mvp"></p>
+  <ul id="hs-sum-list" class="hs-sum-list"></ul>
+  <div class="room-buttons"><button type="button" id="hs-sum-again">再来一局</button><form method="dialog"><button type="submit">返回大厅</button></form></div>
+</dialog>
 <dialog id="manual">
   <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>
   <h2>操作指南与快捷键</h2>
@@ -216,7 +274,7 @@
       </dl>
     </div>
   </div>
-  <p class="manual-tips"><strong>鼠标与触屏</strong>：航拍模式左键拖动旋转、滚轮缩放、右键平移、双击地面直接落地步行；步行模式点一下画面即可移动鼠标转头。手机与平板提供摇杆、滑动转头和屏幕按钮。</p>
+  <p class="manual-tips"><strong>鼠标与触屏</strong>：航拍模式左键拖动旋转、滚轮缩放、右键平移、双击地面直接落地步行；步行模式点一下画面即可移动鼠标转头。手机与平板提供摇杆、滑动转头和屏幕按钮。<strong>躲猫猫模式</strong>：巡查员用 <kbd>Q</kbd> 开关手电、<kbd>E</kbd> 靠近抓捕；躲藏者用 <kbd>C</kbd> 蹲伏、<kbd>E</kbd> 吹口哨、<kbd>F</kbd> 教室入座。</p>
   <p class="note">方块角色为自行绘制，与 Mojang 或 Microsoft 无关。根据三段航拍、地图及校园照片近似复原。19 班前墙和课桌参照实拍，桌椅数量与后墙为示意。另有一间红楼示意教室。其余建筑暂为外观模型。</p>
 </dialog>
 <div id="loading"><div><h2>新野一高</h2><p>正在铺开校园地图…</p><div class="progress" aria-hidden="true"><span></span></div></div></div>
