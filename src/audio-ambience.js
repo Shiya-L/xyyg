@@ -1,0 +1,213 @@
+// Pure Web Audio API campus soundscape & school bell synthesizer (zero audio files).
+export function createCampusAudio() {
+  let ctx = null;
+  let master = null;
+  let windGain = null;
+  let windFilter = null;
+  let enabled = false;
+  let mode = 'day'; // 'day' | 'dusk' | 'night'
+  let bioTimer = null;
+
+  function ensureContext() {
+    if (ctx) {
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      return ctx;
+    }
+    const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = 0;
+    master.connect(ctx.destination);
+
+    // 4-second looping pink-ish noise buffer for soft campus breeze
+    const sr = ctx.sampleRate;
+    const len = sr * 4;
+    const buf = ctx.createBuffer(1, len, sr);
+    const out = buf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + white * 0.029;
+      b1 = 0.985 * b1 + white * 0.032;
+      b2 = 0.950 * b2 + white * 0.048;
+      out[i] = (b0 + b1 + b2 + white * 0.018) * 0.35;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+
+    windFilter = ctx.createBiquadFilter();
+    windFilter.type = 'bandpass';
+    windFilter.frequency.value = 420;
+    windFilter.Q.value = 0.7;
+
+    // Gentle LFO breathing on the breeze filter
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    lfo.frequency.value = 0.11;
+    lfoGain.gain.value = 140;
+    lfo.connect(lfoGain).connect(windFilter.frequency);
+    lfo.start();
+
+    windGain = ctx.createGain();
+    windGain.gain.value = 0.08;
+    src.connect(windFilter).connect(windGain).connect(master);
+    src.start();
+    return ctx;
+  }
+
+  function applyProfile() {
+    if (!ctx || !windFilter || !windGain) return;
+    const now = ctx.currentTime;
+    if (mode === 'night') {
+      windFilter.frequency.setTargetAtTime(250, now, 0.4);
+      windGain.gain.setTargetAtTime(0.055, now, 0.4);
+    } else if (mode === 'dusk') {
+      windFilter.frequency.setTargetAtTime(360, now, 0.4);
+      windGain.gain.setTargetAtTime(0.075, now, 0.4);
+    } else {
+      windFilter.frequency.setTargetAtTime(460, now, 0.4);
+      windGain.gain.setTargetAtTime(0.085, now, 0.4);
+    }
+  }
+
+  function chirpBird() {
+    if (!ctx || !enabled) return;
+    const now = ctx.currentTime + 0.03;
+    const notes = 2 + (Math.random() < 0.45 ? 1 : 0);
+    const baseFreq = 2600 + Math.random() * 1600;
+    const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    if (panner) {
+      panner.pan.value = (Math.random() - 0.5) * 1.4;
+      panner.connect(master);
+    }
+    const dest = panner || master;
+    for (let i = 0; i < notes; i++) {
+      const t = now + i * (0.11 + Math.random() * 0.05);
+      const dur = 0.075 + Math.random() * 0.05;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      const f0 = baseFreq * (0.9 + Math.random() * 0.25);
+      const f1 = f0 * (Math.random() < 0.55 ? 1.28 : 0.78);
+      osc.frequency.setValueAtTime(f0, t);
+      osc.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.022 + Math.random() * 0.015, t + 0.016);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(g).connect(dest);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+    }
+  }
+
+  function chirpCricket() {
+    if (!ctx || !enabled) return;
+    const now = ctx.currentTime + 0.03;
+    const pulses = 3 + (Math.random() < 0.5 ? 1 : 0);
+    const freq = 4150 + Math.random() * 480;
+    const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    if (panner) {
+      panner.pan.value = (Math.random() - 0.5) * 1.6;
+      panner.connect(master);
+    }
+    const dest = panner || master;
+    for (let i = 0; i < pulses; i++) {
+      const t = now + i * 0.068;
+      const dur = 0.042;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.012 + Math.random() * 0.007, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(g).connect(dest);
+      osc.start(t);
+      osc.stop(t + dur + 0.015);
+    }
+  }
+
+  function scheduleBio() {
+    clearTimeout(bioTimer);
+    if (!enabled) return;
+    const delay = mode === 'night'
+      ? 1400 + Math.random() * 2600
+      : mode === 'dusk'
+        ? 2800 + Math.random() * 4200
+        : 2000 + Math.random() * 3800;
+    bioTimer = setTimeout(() => {
+      if (!enabled) return;
+      if (mode === 'night') chirpCricket();
+      else chirpBird();
+      scheduleBio();
+    }, delay);
+  }
+
+  function setEnabled(next) {
+    enabled = !!next;
+    if (enabled) {
+      const c = ensureContext();
+      if (!c) { enabled = false; return false; }
+      applyProfile();
+      master.gain.cancelScheduledValues(c.currentTime);
+      master.gain.setTargetAtTime(0.9, c.currentTime, 0.25);
+      scheduleBio();
+    } else {
+      clearTimeout(bioTimer);
+      if (ctx && master) {
+        master.gain.cancelScheduledValues(ctx.currentTime);
+        master.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
+      }
+    }
+    return enabled;
+  }
+
+  function setMode(timeIndex) {
+    mode = timeIndex === 2 ? 'night' : timeIndex === 1 ? 'dusk' : 'day';
+    applyProfile();
+  }
+
+  // Classic gentle 3-note campus bell chime (usable even when ambience is muted)
+  function playBell(kind = 'break') {
+    const c = ensureContext();
+    if (!c) return;
+    const out = c.createGain();
+    out.gain.value = 0.18;
+    out.connect(c.destination);
+    const notes = kind === 'break'
+      ? [659.25, 523.25, 587.33, 392.00] // E5 C5 D5 G4 (classic school bell)
+      : [392.00, 587.33, 659.25, 523.25];
+    const now = c.currentTime + 0.04;
+    notes.forEach((freq, i) => {
+      const t = now + i * 0.42;
+      const osc = c.createOscillator();
+      const overtone = c.createOscillator();
+      const g = c.createGain();
+      osc.type = 'sine';
+      overtone.type = 'triangle';
+      osc.frequency.value = freq;
+      overtone.frequency.value = freq * 2;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.65, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.85);
+      const og = c.createGain();
+      og.gain.value = 0.15;
+      osc.connect(g);
+      overtone.connect(og).connect(g);
+      g.connect(out);
+      osc.start(t);
+      overtone.start(t);
+      osc.stop(t + 0.9);
+      overtone.stop(t + 0.9);
+    });
+  }
+
+  return {
+    setEnabled,
+    setMode,
+    playBell,
+    isEnabled: () => enabled,
+  };
+}

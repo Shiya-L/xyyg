@@ -180,7 +180,7 @@ function shaded(geometry) {
   return geometry;
 }
 
-export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=[],seatRooms=[],useModel=false) {
+export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=[],seatRooms=[],useModel=false,onClock=null) {
   useModel=!!(special&&useModel);
   const scale=depth/11.5, base=special?0xfffcf3:wallBase, edge=special?0xe6dbca:trim;
   const arrange=add=>seats(add,special);
@@ -330,7 +330,7 @@ export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=
     }
   }
 
-  if(special) furnish19({k,useModel,box,plank,cyl,print,obstacle,walkSurface,arrange,rand,text,matte,shaded,wood,addSeat,blockSight});
+  if(special) furnish19({k,useModel,box,plank,cyl,print,panel:k.panel,obstacle,walkSurface,arrange,rand,text,matte,shaded,wood,addSeat,blockSight,onClock});
   else {
   // Front wall, sliding blackboard, chalk shelf and teacher's desk.
   box(.26,1.82,0,.115,1.69,6.43,0x506765);

@@ -1,50 +1,144 @@
 import * as T from 'three';
 import {canvasMap,PI,v} from './kit.js';
 import {entryDisplay} from './site-plan.js';
+import {formatBeijingTime} from './pomodoro.js';
 
 // The reference captures a vertical programme on a wide, dark LED matrix.
-// Draw the campus graphics locally, with no photographs in the offline file.
-function ledPanel(){
-  const map=canvasMap(768,1152,(c,w,h)=>{
-    const ink=c.createLinearGradient(0,0,w*.3,h);
-    ink.addColorStop(0,'#111820');ink.addColorStop(.47,'#541925');ink.addColorStop(1,'#120e19');
-    c.fillStyle=ink;c.fillRect(0,0,w,h);
-    const glow=c.createRadialGradient(465,538,10,450,540,403);
-    glow.addColorStop(0,'#feac42');glow.addColorStop(.46,'#e6381a');glow.addColorStop(1,'#8c102000');
-    c.fillStyle=glow;c.fillRect(0,119,w,830);
-    for(let i=0;i<130;i++){
-      c.fillStyle=i%3?'#ffd093aa':'#fc5418';
-      c.fillRect(i*97%w,247+(i*i*71)%618,2+i%4,2+i%3);
+// Draw the campus graphics locally and overlay live online alumni/room info.
+export function createLedDisplay(){
+  const w=768,h=1152;
+  const base=document.createElement('canvas');base.width=w;base.height=h;
+  const bc=base.getContext('2d');
+  const ink=bc.createLinearGradient(0,0,w*.3,h);
+  ink.addColorStop(0,'#111820');ink.addColorStop(.47,'#541925');ink.addColorStop(1,'#120e19');
+  bc.fillStyle=ink;bc.fillRect(0,0,w,h);
+  const glow=bc.createRadialGradient(465,538,10,450,540,403);
+  glow.addColorStop(0,'#feac42');glow.addColorStop(.46,'#e6381a');glow.addColorStop(1,'#8c102000');
+  bc.fillStyle=glow;bc.fillRect(0,119,w,830);
+  for(let i=0;i<130;i++){
+    bc.fillStyle=i%3?'#ffd093aa':'#fc5418';
+    bc.fillRect(i*97%w,247+(i*i*71)%618,2+i%4,2+i%3);
+  }
+  // Roof drum, columns and windows of the administration building.
+  bc.fillStyle='#5c1721';bc.fillRect(56,355,656,205);bc.fillRect(302,306,164,66);
+  bc.beginPath();bc.arc(384,309,68,PI,2*PI);bc.fill();
+  bc.fillStyle='#fcaf58';
+  for(let j=0;j<5;j++)for(let i=0;i<24;i++){
+    const x=68+27*i;if(x>295&&x<464)continue;
+    bc.fillRect(x,371+j*31,16,20);
+  }
+  for(let j=0;j<5;j++)bc.fillRect(312+j*34,344,9,170);
+  for(let i=0;i<7;i++){
+    bc.fillStyle=['#8e1321','#ba1318','#e93a15','#ffa735','#ffe290'][i%5];
+    bc.beginPath();bc.moveTo(-5,480+13*i);bc.bezierCurveTo(330,660+14*i,494,320+13*i,776,455+13*i);
+    bc.lineTo(776,580+15*i);bc.bezierCurveTo(480,415+12*i,338,725+12*i,-5,545+10*i);bc.fill();
+  }
+  bc.textAlign='center';bc.fillStyle='#f7d596';
+  bc.font='bold 46px SimSun,serif';bc.fillText('新 野 县 第 一 高 级 中 学',384,96);
+  bc.fillRect(88,134,592,3);
+  bc.font='bold 78px KaiTi,serif';bc.fillStyle='#fff4db';bc.fillText('敦品励学 · 自强不息',384,238);
+  bc.font='bold 32px SimSun,serif';bc.fillStyle='#e6bda3';bc.fillText('新 野 一 高   ·   校 园 漫 游',384,1088);
+
+  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+  const c=canvas.getContext('2d');
+  const legacyTex=new T.CanvasTexture(canvas);
+  legacyTex.colorSpace=T.SRGBColorSpace;legacyTex.anisotropy=4;
+  const gltfTex=new T.CanvasTexture(canvas);
+  gltfTex.colorSpace=T.SRGBColorSpace;gltfTex.anisotropy=4;gltfTex.flipY=false;
+
+  let lastSig='';
+  function update(status=null){
+    const bj=formatBeijingTime();
+    const online=status?.onlinePlayers??0;
+    const rooms=Array.isArray(status?.rooms)?status.rooms.slice(0,4):[];
+    const sig=bj+'|'+online+'|'+rooms.map(r=>r.code+':'+r.players).join(',');
+    if(sig===lastSig)return false;
+    lastSig=sig;
+
+    c.drawImage(base,0,0);
+    // Live LED telemetry board
+    c.fillStyle='rgba(15, 22, 34, 0.86)';
+    c.strokeStyle='rgba(255, 211, 132, 0.72)';
+    c.lineWidth=4;
+    c.beginPath();c.roundRect(54,668,w-108,356,22);c.fill();c.stroke();
+
+    c.textAlign='left';
+    c.fillStyle='#67e8a5';
+    c.beginPath();c.arc(96,724,11,0,PI*2);c.fill();
+    c.fillStyle='#ffefc8';
+    c.font='bold 34px "Microsoft YaHei",system-ui,sans-serif';
+    c.fillText(`在线校友 ${online} 人`,122,736);
+    c.textAlign='right';
+    c.fillStyle='#ffd27d';
+    c.font='bold 30px system-ui,sans-serif';
+    c.fillText('北京时间 '+bj,w-88,735);
+
+    c.strokeStyle='rgba(255, 219, 155, 0.28)';
+    c.lineWidth=2;
+    c.beginPath();c.moveTo(84,764);c.lineTo(w-84,764);c.stroke();
+
+    if(rooms.length){
+      c.textAlign='left';
+      c.fillStyle='#f7d596';
+      c.font='bold 26px "Microsoft YaHei",system-ui,sans-serif';
+      c.fillText('当前活跃联机房间（输入房间码即可加入）',86,808);
+      rooms.forEach((rm,idx)=>{
+        const col=idx%2,row=Math.floor(idx/2);
+        const rx=84+col*308,ry=832+row*84;
+        c.fillStyle='rgba(255, 240, 200, 0.12)';
+        c.strokeStyle='rgba(255, 206, 120, 0.45)';
+        c.lineWidth=2;
+        c.beginPath();c.roundRect(rx,ry,292,68,14);c.fill();c.stroke();
+        c.fillStyle='#fff6db';
+        c.font='bold 32px monospace';
+        c.textAlign='left';
+        c.fillText(rm.code,rx+20,ry+45);
+        c.fillStyle='#ffd27d';
+        c.font='bold 24px "Microsoft YaHei",system-ui,sans-serif';
+        c.textAlign='right';
+        c.fillText(`${rm.players}/${rm.maxPeers}人`,rx+274,ry+43);
+      });
+    }else{
+      c.textAlign='center';
+      c.fillStyle='#ffecc2';
+      c.font='bold 32px "Microsoft YaHei",system-ui,sans-serif';
+      c.fillText('欢迎回到新野一高',384,864);
+      c.fillStyle='#d8c5a0';
+      c.font='26px "Microsoft YaHei",system-ui,sans-serif';
+      c.fillText('点击顶栏「联机」创建房间，邀请同学同游校园',384,922);
+      c.fillText('南侧读报栏已开放「校友留言墙」',384,972);
     }
-    // Roof drum, columns and windows of the administration building.
-    c.fillStyle='#5c1721';c.fillRect(56,451,656,217);c.fillRect(302,400,164,68);
-    c.beginPath();c.arc(384,403,70,PI,2*PI);c.fill();
-    c.fillStyle='#fcaf58';
-    for(let j=0;j<5;j++)for(let i=0;i<24;i++){
-      const x=68+27*i;if(x>295&&x<464)continue;
-      c.fillRect(x,467+j*32,16,21);
-    }
-    for(let j=0;j<5;j++)c.fillRect(312+j*34,438,9,177);
-    for(let i=0;i<9;i++){
-      c.fillStyle=['#8e1321','#ba1318','#e93a15','#ffa735','#ffe290'][i%5];
-      c.beginPath();c.moveTo(-5,578+15*i);c.bezierCurveTo(330,788+16*i,494,389+15*i,776,549+15*i);
-      c.lineTo(776,704+18*i);c.bezierCurveTo(480,489+14*i,338,867+14*i,-5,653+12*i);c.fill();
-    }
-    c.textAlign='center';c.fillStyle='#f7d596';
-    c.font='bold 46px SimSun,serif';c.fillText('新 野 县 第 一 高 级 中 学',384,104);
-    c.fillRect(88,144,592,3);
-    c.font='bold 89px KaiTi,serif';c.fillStyle='#fff4db';c.fillText('敦品励学',384,281);
-    c.fillText('自强不息',384,910);
-    c.font='bold 34px SimSun,serif';c.fillStyle='#e6bda3';c.fillText('新 野 一 高   ·   校 园 风 采',384,1026);
-    c.fillStyle='#100f19a0';
+
+    // LED matrix scanlines
+    c.fillStyle='#100f1988';
     for(let y=0;y<h;y+=6)c.fillRect(0,y,w,2);
-    c.fillStyle='#11172255';
+    c.fillStyle='#11172244';
     for(let x=0;x<w;x+=6)c.fillRect(x,0,1,h);
-  });
-  return new T.MeshBasicMaterial({map});
+
+    legacyTex.needsUpdate=true;
+    gltfTex.needsUpdate=true;
+    return true;
+  }
+
+  update(null);
+  return {
+    legacyMaterial:new T.MeshBasicMaterial({map:legacyTex}),
+    attachToGateModel(model){
+      model?.traverse(o=>{
+        if(!o.isMesh)return;
+        const m=o.material;
+        if(m&&m.name==='IN01.09_LED'){
+          if(m.map&&m.map!==gltfTex)m.map.dispose();
+          m.map=gltfTex;
+          m.needsUpdate=true;
+        }
+      });
+    },
+    update,
+  };
 }
 
-function display(k,modeled){
+function display(k,modeled,ledMaterial){
   const {x,z,yaw:a,width:w,depth:d,top}=entryDisplay;
   const left=w/2,front=d/2,bottom=2.17,h=top-bottom,mid=bottom+h/2;
   const cs=Math.cos(a),sn=Math.sin(a);
@@ -79,7 +173,7 @@ function display(k,modeled){
   B(0,mid,front+.009,w-.40,h-.4,.034,0x101318);
   B(0,mid,front+.029,w-.48,h-.48,.015,0x19191d);
   const panelDepth=front+.043;
-  k.panel(X(0,panelDepth),mid,Z(0,panelDepth),3.93,h-.49,a,ledPanel());
+  k.panel(X(0,panelDepth),mid,Z(0,panelDepth),3.93,h-.49,a,ledMaterial);
   // Brushed sheet-metal cassettes and narrow shadow gaps around the face.
   for(const s of [-1,1]){
     for(let j=0;j<10;j++){
@@ -319,8 +413,9 @@ function forecourt(k,tar,modeled){
   k.slab(-24,-35.89,32,.22,0xb8ae9c,.1);
 }
 
-export function entranceDisplay(k,g,tree,tar,modeled=false){
-  forecourt(k,tar,modeled);display(k,modeled);noticeBoards(k,modeled);bollards(k,modeled);
+export function entranceDisplay(k,g,tree,tar,modeled=false,led=null){
+  const activeLed=led||createLedDisplay();
+  forecourt(k,tar,modeled);display(k,modeled,activeLed.legacyMaterial);noticeBoards(k,modeled);bollards(k,modeled);
   // Narrow yellow sleeve and mast stay on the screen island.
   const [px,pz]=entryDisplay.pole;
   if(!modeled){

@@ -52,6 +52,12 @@ const shapes={
   sun:'M17 12a5 5 0 1 0-10 0 5 5 0 1 0 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5M19 5l-1.5 1.5m0 11L19 19M5 19l1.5-1.5',
   dusk:'M2 18h20M5 21h14M6 15a6 6 0 0 1 12 0M12 3v4M2 8l3 2M22 8l-3 2',
   moon:'M20 15A9 9 0 0 1 9 3a9.4 9.4 0 1 0 11 12Z',
+  auto:'M12 6v6l4 2M21 12a9 9 0 1 1-9-9',
+  soundOn:'M11 5 6 9H2v6h4l5 4V5ZM15.5 8.5a5 5 0 0 1 0 7M18.8 5.8a9 9 0 0 1 0 12.4',
+  soundOff:'M11 5 6 9H2v6h4l5 4V5ZM22 9l-6 6M16 9l6 6',
+  share:'M18 8a3 3 0 1 0-2.8-4M6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 22a3 3 0 1 0-2.8-4M8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
+  wall:'M4 5h16v14H4zM8 9h8M8 13h5',
+  timer:'M10 2h4M12 14l3-3M12 6a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z',
   pin:'M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 1 1 14 0ZM14.5 10a2.5 2.5 0 1 0-5 0 2.5 2.5 0 1 0 5 0Z',
   help:'M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0ZM9 9a3 3 0 1 1 4.5 2.6q-1.5.7-1.5 2.2M12 17v.1',
   full:'M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5',
@@ -148,7 +154,15 @@ export function maps(plans,small,large){
   function hit(x,z){
     return labels.findIndex(t=>t&&Math.abs(x-t[0])<=t[3]/2+1&&Math.abs(z-t[1])<=8.5);
   }
-  function render(full,x,z,yaw,selected){
+  function hitPeer(x,z,peers=[]){
+    let best=null,bestDist=15;
+    for(const p of peers){
+      const dist=Math.hypot(x-p.x,z-p.z);
+      if(dist<bestDist){bestDist=dist;best=p}
+    }
+    return best;
+  }
+  function render(full,x,z,yaw,selected,peers=[]){
     const canvas=full?large:small,ctx=canvas.getContext('2d');
     if(hasBaked){
       if(!smallBase)smallBase=getBakedImage('map-small');
@@ -180,6 +194,26 @@ export function maps(plans,small,large){
         ctx.fillStyle='#fffdf1';ctx.fillText(name,u,t+.45);
       }
     }
+    // Render teammates on both minimap and large campus map (clickable on large map).
+    if(peers.length){
+      const pr=full?4.6:10.5;
+      ctx.font='bold 8.4px "Microsoft YaHei",sans-serif';
+      ctx.textAlign='center';ctx.textBaseline='bottom';
+      for(const p of peers){
+        ctx.save();ctx.translate(p.x,p.z);
+        ctx.beginPath();ctx.arc(0,0,pr,0,Math.PI*2);ctx.fillStyle='#e55d3c';ctx.fill();
+        ctx.strokeStyle='#fffdf6';ctx.lineWidth=pr*.36;ctx.stroke();
+        if(full){
+          const tag=p.name.slice(0,8);
+          const tw=ctx.measureText(tag).width+8;
+          ctx.fillStyle='rgba(176, 56, 30, 0.92)';
+          ctx.beginPath();ctx.roundRect(-tw/2,-pr-15,tw,12.5,3.5);ctx.fill();
+          ctx.fillStyle='#fffdf6';
+          ctx.fillText(tag,0,-pr-4.2);
+        }
+        ctx.restore();
+      }
+    }
     // A hollow marker keeps a label legible under the current position.
     ctx.translate(x,z);ctx.rotate(-yaw);
     if(full&&hit(x,z)>0){
@@ -195,5 +229,6 @@ export function maps(plans,small,large){
     ctx.strokeStyle='#fff';ctx.lineWidth=r*.34;ctx.stroke();ctx.restore();
   }
   render.hit=hit;
+  render.hitPeer=hitPeer;
   return render;
 }

@@ -1,7 +1,7 @@
 import {createServer} from 'node:http';
-import {readFile, stat} from 'node:fs/promises';
+import {mkdir, readFile, rename, stat, writeFile} from 'node:fs/promises';
 import {createHash, randomInt, randomUUID} from 'node:crypto';
-import {extname, resolve, sep} from 'node:path';
+import {dirname, extname, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {WebSocket, WebSocketServer} from 'ws';
 
@@ -25,10 +25,31 @@ function safeName(value){
   if(typeof value!=='string')return '';
   return [...value.replace(/[\p{C}\p{Zl}\p{Zp}]/gu,'').trim()].slice(0,16).join('');
 }
-function chatText(value){
+function chatText(value,max=160){
   if(typeof value!=='string')return '';
-  return value.replace(/[\p{Cc}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu,' ').trim().slice(0,160).replace(/[\uD800-\uDBFF]$/u,'');
+  return value.replace(/[\p{Cc}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu,' ').trim().slice(0,max).replace(/[\uD800-\uDBFF]$/u,'');
 }
+function safeYear(value){
+  if(typeof value!=='string')return '';
+  const raw=chatText(value,12);
+  if(['在校生','教职工','校友','访客'].includes(raw))return raw;
+  const m=/^(19\d{2}|20\d{2})届?$/.exec(raw);
+  if(m){
+    const y=Number(m[1]);
+    if(y>=1950&&y<=2035)return y+'届';
+  }
+  return '';
+}
+function safeClass(value){
+  if(typeof value!=='string')return '';
+  return chatText(value,16);
+}
+const DEFAULT_GUESTBOOK=[
+  {id:'seed-1',name:'一高老同学',year:'2023届',className:'高三(19)班',message:'晚上十点下晚自习从崇学楼冲出来，广场路灯和微风永远记得。',createdAt:'2026-06-08T14:00:00.000Z'},
+  {id:'seed-2',name:'梧桐叶',year:'2021届',className:'高三(8)班',message:'又回红楼庭院和田径场逛了一圈，祝学弟学妹们金榜题名！',createdAt:'2026-06-09T09:30:00.000Z'},
+  {id:'seed-3',name:'自习室常客',year:'在校生',className:'高三(19)班',message:'在19班打开番茄钟刷完一套理综，敦品励学，自强不息！',createdAt:'2026-06-10T12:15:00.000Z'},
+  {id:'seed-4',name:'藤架下的风',year:'2019届',className:'高三(3)班',message:'毕业好几年了，还能在网上和老同学一起回母校逛逛真好。',createdAt:'2026-06-11T08:20:00.000Z'},
+];
 function pose(value){
   if(!Array.isArray(value)||![9,10].includes(value.length)||!value.every(Number.isFinite))return null;
   const [x,y,z,yaw,phase,motion,jump,fly,visible,sitting=0]=value;
@@ -72,11 +93,64 @@ function toFsPath(value){
 }
 
 export function createCampusServer(options={}){
-  const {root=new URL('./dist',import.meta.url),maxClients,maxRooms,maxPeers,
+  const defaultGuestbook=process.env.GUESTBOOK_FILE||(process.env.STATE_DIRECTORY?resolve(process.env.STATE_DIRECTORY,'guestbook.json'):resolve('.cache/guestbook.json'));
+  const {root=new URL('./dist',import.meta.url),guestbookFile=defaultGuestbook,
+    guestbookIntervalMs=10000,maxClients,maxRooms,maxPeers,
     resumeMs,heartbeatMs,chatIntervalMs,syncHz}={...readSettings({}),...options};
   const rootDir=toFsPath(root);
   const assetsDir=resolve(rootDir,'assets');
   const fileCache=new Map();
+
+  let guestbook=null;
+  let guestbookSave=Promise.resolve();
+  const guestbookPostTime=new Map();
+  async function loadGuestbook(){
+    if(guestbook)return guestbook;
+    if(guestbookFile){
+      try{
+        const raw=JSON.parse(await readFile(guestbookFile,'utf8'));
+        if(Array.isArray(raw)){guestbook=raw.slice(0,500);return guestbook}
+      }catch{}
+    }
+    guestbook=DEFAULT_GUESTBOOK.map(item=>({...item}));
+    return guestbook;
+  }
+  function saveGuestbook(list){
+    if(!guestbookFile)return;
+    const payload=JSON.stringify(list,null,2);
+    guestbookSave=guestbookSave.then(async()=>{
+      await mkdir(dirname(guestbookFile),{recursive:true});
+      const tmp=guestbookFile+'.tmp.'+process.pid;
+      await writeFile(tmp,payload,'utf8');
+      await rename(tmp,guestbookFile);
+    }).catch(err=>console.warn('Guestbook save failed',err.message));
+  }
+  async function readJsonBody(req,limit=4096){
+    let total=0;
+    const chunks=[];
+    for await(const chunk of req){
+      total+=chunk.length;
+      if(total>limit)throw Object.assign(new Error('Payload too large'),{status:413});
+      chunks.push(chunk);
+    }
+    try{return JSON.parse(Buffer.concat(chunks).toString('utf8'))}
+    catch{throw Object.assign(new Error('Invalid JSON'),{status:400})}
+  }
+  function clientKey(req){
+    const fwd=req.headers['x-forwarded-for'];
+    if(typeof fwd==='string'&&fwd.trim())return fwd.split(',')[0].trim();
+    return req.socket.remoteAddress||'unknown';
+  }
+  function jsonResponse(res,status,data,method='GET'){
+    const body=JSON.stringify(data);
+    res.writeHead(status,{
+      'Content-Type':'application/json; charset=utf-8',
+      'Content-Length':Buffer.byteLength(body),
+      'Cache-Control':'no-store',
+      'X-Content-Type-Options':'nosniff',
+    });
+    res.end(method==='HEAD'?undefined:body);
+  }
 
   async function loadStatic(filePath){
     const info=await stat(filePath);
@@ -134,8 +208,73 @@ export function createCampusServer(options={}){
   let occupiedSlots=0;
   let closing=false;
   const server=createServer(async(req,res)=>{
+    const urlObj=new URL(req.url||'/','http://localhost');
+    const pathname=urlObj.pathname;
+    if(pathname==='/api/campus-status'){
+      if(!['GET','HEAD'].includes(req.method)){res.writeHead(405,{Allow:'GET, HEAD'}).end();return}
+      let onlinePlayers=0;
+      const activeRooms=[];
+      for(const room of rooms.values()){
+        let count=0;
+        for(const p of room.players.values())if(p.socket)count++;
+        if(count>0){
+          onlinePlayers+=count;
+          activeRooms.push({code:room.code,players:count,maxPeers});
+        }
+      }
+      activeRooms.sort((a,b)=>b.players-a.players||a.code.localeCompare(b.code));
+      jsonResponse(res,200,{onlinePlayers,roomCount:activeRooms.length,maxRooms,maxPeers,rooms:activeRooms.slice(0,8)},req.method);
+      return;
+    }
+    if(pathname==='/api/guestbook'){
+      if(['GET','HEAD'].includes(req.method)){
+        const list=await loadGuestbook();
+        const yearFilter=safeYear(urlObj.searchParams.get('year')||'');
+        const classFilter=safeClass(urlObj.searchParams.get('class')||'').toLowerCase();
+        const years=[...new Set(list.map(e=>e.year).filter(Boolean))].sort((a,b)=>b.localeCompare(a,'zh-CN'));
+        const classes=[...new Set(list.map(e=>e.className).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN'));
+        const entries=list.filter(e=>{
+          if(yearFilter&&e.year!==yearFilter)return false;
+          if(classFilter&&!e.className.toLowerCase().includes(classFilter))return false;
+          return true;
+        }).slice(0,200);
+        jsonResponse(res,200,{entries,total:list.length,years,classes},req.method);
+        return;
+      }
+      if(req.method==='POST'){
+        const ip=clientKey(req);
+        const now=Date.now();
+        const prev=guestbookPostTime.get(ip)??-Infinity;
+        if(now-prev<guestbookIntervalMs){
+          jsonResponse(res,429,{error:'留言太频繁了，请稍等几秒再试。'});
+          return;
+        }
+        let body;
+        try{body=await readJsonBody(req,4096)}
+        catch(err){jsonResponse(res,err.status||400,{error:'请求格式不正确。'});return}
+        const name=safeName(body?.name);
+        const year=safeYear(body?.year);
+        const className=safeClass(body?.className);
+        const message=chatText(body?.message,200);
+        if(!name){jsonResponse(res,400,{error:'请填写你的昵称或署名。'});return}
+        if(!year){jsonResponse(res,400,{error:'请选择或填写有效的届别（如 2023届、在校生）。'});return}
+        if(!message){jsonResponse(res,400,{error:'请写点想对母校或同学说的话。'});return}
+        guestbookPostTime.set(ip,now);
+        if(guestbookPostTime.size>1024){
+          for(const [k,t] of guestbookPostTime)if(now-t>guestbookIntervalMs*4)guestbookPostTime.delete(k);
+        }
+        const list=await loadGuestbook();
+        const entry={id:randomUUID(),name,year,className,message,createdAt:new Date(now).toISOString()};
+        list.unshift(entry);
+        if(list.length>500)list.length=500;
+        saveGuestbook(list);
+        jsonResponse(res,201,{entry});
+        return;
+      }
+      res.writeHead(405,{Allow:'GET, HEAD, POST'}).end();
+      return;
+    }
     if(!['GET','HEAD'].includes(req.method)){res.writeHead(405,{Allow:'GET, HEAD'}).end();return}
-    const pathname=req.url?.split('?')[0]??'';
     if(pathname==='/health'){
       const address=req.socket.remoteAddress;
       const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(address);

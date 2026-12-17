@@ -5,6 +5,12 @@ const times=[
   {title:'日落',zenith:0x786fac,haze:0xffb57b,sky:0xe1d9fa,ground:0xffbfa1,skyPower:1.37,color:0xffb164,intensity:3.18,sun:[-540,170,-125],fog:0xf5be99,density:.00194},
   {title:'晚自习',zenith:0x0b1435,haze:0x516386,sky:0x94b7fb,ground:0x968eaf,skyPower:.67,color:0xb7d8ff,intensity:.4,sun:[-260,350,170],fog:0x29334f,density:.00243}
 ];
+export function localTimePreset(date=new Date()){
+  const h=date.getHours()+date.getMinutes()/60;
+  if(h>=6&&h<17)return 0;
+  if(h>=17&&h<19.5)return 1;
+  return 2;
+}
 export function lighting(scene,renderer,world,compact){
   const sun=new T.DirectionalLight(),sky=new T.HemisphereLight();
   sun.target.position.set(0,0,-202);
@@ -43,7 +49,11 @@ export function lighting(scene,renderer,world,compact){
     }`
   }));
   dome.renderOrder=100;scene.add(dome);
-  function change(i){
+  let activePreset=0;
+  function change(mode){
+    const auto=mode===3;
+    const i=auto?localTimePreset():mode;
+    activePreset=i;
     const state=times[i];
     sky.color.setHex(state.sky);sky.groundColor.setHex(state.ground);sky.intensity=state.skyPower;
     sun.color.setHex(state.color);sun.intensity=state.intensity;
@@ -54,7 +64,7 @@ export function lighting(scene,renderer,world,compact){
     scene.background=scene.fog.color;
     world.night(i===2);
     renderer.shadowMap.needsUpdate=true;
-    return state.title;
+    return auto?'跟随本地时间 · '+state.title:state.title;
   }
-  return {change,dome};
+  return {change,dome,preset:()=>activePreset};
 }

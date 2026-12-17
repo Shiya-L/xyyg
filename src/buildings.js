@@ -43,7 +43,7 @@ function glass(kind,variant){
   return new T.MeshLambertMaterial({map});
 }
 
-export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[]){
+export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[],onClock=null){
   const {scene,box,slab,panel,mark,block,cyl,orb,line,shadow,label}=k;
   const windows=Array.from({length:6},(_,i)=>glass('class',i));
   const windowAt=(x,y,z,w,h,a=0,lit=true)=>{
@@ -83,7 +83,7 @@ export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[])
         B((l+r)/2-x,H/2,0,r-l,H,d,paint);lock((l+r)/2-x,0,r-l,d);
       }
       B(0,(h+H)/2,0,len,h-H,d,paint);
-      const roomGroup=buildClassroom(scene,block,start,z,d,special,k.walkSurfaces,seatRooms,!!(models.classroom||models.pending?.classroom));
+      const roomGroup=buildClassroom(scene,block,start,z,d,special,k.walkSurfaces,seatRooms,!!(models.classroom||models.pending?.classroom),special?onClock:null);
       classroomGroups.push({group:roomGroup,special,x0:start-20,x1:start+32,z0:z-24,z1:z+24});
     }else {B(0,h/2,0,len,h,d,paint);lock(0,0,len,d)}
     B(0,classroom ? .079 : .115,m,len+.3,.12,depth+.36,cement);

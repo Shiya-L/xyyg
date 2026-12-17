@@ -15,6 +15,9 @@ import {createSeatPicker,seatRoomAt,SEATED_HIP,SEATED_EYE} from './seating.js';
 import {createMultiplayer} from './multiplayer.js';
 import {spots,maps,indexText,icon,fromMap} from './navigation.js';
 import {northWall,eastGate,entryDisplay,displayCeiling} from './site-plan.js';
+import {createCampusAudio} from './audio-ambience.js';
+import {createPomodoro} from './pomodoro.js';
+import {createGuestbook} from './guestbook.js';
 
 const $=selector=>document.querySelector(selector), canvas=$('#campus');
 const clamp=T.MathUtils.clamp, lerp=T.MathUtils.lerp;
@@ -193,7 +196,7 @@ async function start(){
   function updateFlightUI(){
     document.body.classList.toggle('free-flight',freeFly);
     const toggle=$('#walker-flight');
-    toggle.textContent=freeFly?'降落':'起飞';
+    toggle.innerHTML=(freeFly?'降落':'起飞')+'<kbd class="key">2×Space</kbd>';
     toggle.setAttribute('aria-pressed',String(freeFly));
     $('#walker-jump').hidden=freeFly||landing;
     $('#walker-up').hidden=$('#walker-down').hidden=!freeFly;
@@ -235,7 +238,7 @@ async function start(){
     const here=ground()&&!freeFly&&!landing&&seatRoomAt(world.seatRooms,walker.x,walker.z);
     seatInView=here?targetSeat():null;
     seatButton.hidden=!here&&!seated;
-    seatButton.textContent=seated?'站起来':seatInView?'坐下':'瞄准座位';
+    seatButton.innerHTML=seated?'站起来<kbd class="key">F</kbd>':seatInView?'坐下<kbd class="key">F</kbd>':'瞄准座位';
     seatButton.setAttribute('aria-disabled',String(!seated&&!seatInView));
     seatPrompt.hidden=!seatInView;
     if(seatInView)seatPrompt.textContent=compact?'点「坐下」':'F · 坐下';
@@ -269,10 +272,22 @@ async function start(){
     canvas.dataset.view=view;
     document.body.classList.toggle('mouse-look',active);
     document.body.classList.toggle('show-reticle',ground()&&!seated&&view==='first');
-    $('#walker-view').textContent=cameraNames[activeViewIndex()];
-    $('#hint').textContent=!ground()?'拖动旋转 · 滚轮缩放 · 双击地面步行':
-      compact?'摇杆移动 · 滑动转头':
-      active?'WASD 移动 · F5 换视角 · Esc 放开鼠标':'点击画面转头 · WASD 移动 · F5 换视角';
+    $('#walker-view').innerHTML=cameraNames[activeViewIndex()]+'<kbd class="key">V</kbd>';
+    const k=(key,label)=>`<span><kbd>${key}</kbd> ${label}</span>`;
+    const sep='<span class="h-sep">·</span>';
+    if(compact){
+      $('#hint').textContent=!ground()?'拖动旋转 · 双指缩放 · 双击地面步行':'摇杆移动 · 滑动转头';
+    }else if(!ground()){
+      $('#hint').innerHTML=['<span>拖动旋转</span>','<span>滚轮缩放</span>','<span>双击步行</span>',k('?','快捷键')].join(sep);
+    }else if(seated){
+      $('#hint').innerHTML=['<span>移动鼠标环顾</span>',k('F','起身'),...(avatar===tafi?[k('V','看坐姿')]:[])].join(sep);
+    }else if(freeFly){
+      $('#hint').innerHTML=[k('WASD','飞行'),k('Space','上升'),k('Shift','下降')].join(sep);
+    }else if(active){
+      $('#hint').innerHTML=[k('WASD','移动'),k('Shift','快走'),k('Esc','放开鼠标')].join(sep);
+    }else{
+      $('#hint').innerHTML=['<span>点击画面转头</span>',k('WASD','移动'),k('Shift','快走'),k('?','快捷键')].join(sep);
+    }
   }
   function cycleView(){
     if(!ground()||isDialog()||(seated&&avatar!==tafi))return;
@@ -315,15 +330,17 @@ async function start(){
       prevMouse=[e.clientX,e.clientY];
     }
   });
-  const isDialog=()=>guide.open||manual.open||$('#room-dialog').open||$('#chat-dialog').open||$('#skin-dialog').open;
-  let lastMapX=NaN,lastMapZ=NaN,lastMapYaw=NaN,lastMapIndex=-1;
+  const isDialog=()=>guide.open||manual.open||$('#room-dialog').open||$('#chat-dialog').open||$('#skin-dialog').open||$('#guestbook-dialog').open;
+  let lastMapX=NaN,lastMapZ=NaN,lastMapYaw=NaN,lastMapIndex=-1,lastMapPeers='';
   const map=(full=false)=>{
     let s=ground()?walker:orbit;
+    const peers=multiplayer.getPeers();
+    const peerSig=peers.map(p=>p.id+':'+Math.round(p.x)+','+Math.round(p.z)).join('|');
     if(!full){
-      if(index===lastMapIndex&&Math.hypot(s.x-lastMapX,s.z-lastMapZ)<.45&&Math.abs(s.yaw-lastMapYaw)<.03)return;
-      lastMapX=s.x;lastMapZ=s.z;lastMapYaw=s.yaw;lastMapIndex=index;
+      if(index===lastMapIndex&&peerSig===lastMapPeers&&Math.hypot(s.x-lastMapX,s.z-lastMapZ)<.45&&Math.abs(s.yaw-lastMapYaw)<.03)return;
+      lastMapX=s.x;lastMapZ=s.z;lastMapYaw=s.yaw;lastMapIndex=index;lastMapPeers=peerSig;
     }
-    drawMap(full,s.x,s.z,s.yaw,index);
+    drawMap(full,s.x,s.z,s.yaw,index,peers);
   };
   onBakedTextureReady(key=>{
     if(key==='map-small'||key==='map-large'){
@@ -350,6 +367,7 @@ async function start(){
     $('#count').textContent=indexText(index);
     $('#total').textContent=String(spots.length).padStart(2,'0');
     updateSeatUI();
+    $('#pomo-btn').hidden=!(index===10||pomodoro.isOpen());
     $('#walker-actions').hidden=!foot||!!seated&&avatar!==tafi;
     $('#walker-actions').classList.toggle('seat-view-only',!!seated&&avatar===tafi);
     updateFlightUI();
@@ -517,15 +535,89 @@ async function start(){
     const height=offGround?flightAlt:jump<0?0:jumpHeight(jump,inside?.39:.62);
     return {step,height,offGround,inside};
   }
+  const audio=createCampusAudio();
+  function syncAudioBtn(){
+    const on=audio.isEnabled();
+    $('#audio').setAttribute('aria-pressed',String(on));
+    $('#audio i').innerHTML=icon(on?'soundOn':'soundOff');
+  }
+  function applyTimeMode(nextMode,announce=true){
+    time=((nextMode%4)+4)%4;
+    const name=light.change(time);
+    $('#time i').innerHTML=icon(['sun','dusk','moon','auto'][time]);
+    audio.setMode(light.preset());
+    if(announce)toast(name);
+    dirty=true;
+  }
+  setInterval(()=>{
+    if(time!==3)return;
+    const prev=light.preset();
+    light.change(3);
+    if(light.preset()!==prev){audio.setMode(light.preset());dirty=true}
+  },30000);
+
+  const pomodoro=createPomodoro({
+    panel:$('#pomodoro'),
+    onComplete(nextPhase,rounds){
+      audio.playBell(nextPhase);
+      toast(nextPhase==='break'
+        ?`叮铃铃——第 ${rounds} 节晚自习完成，休息一下吧！`
+        :'叮铃铃——课间结束，准备开始下一节自习！');
+    },
+    onStateChange(){updateUI()},
+  });
+  $('#pomo-btn').onclick=()=>pomodoro.toggle();
+  $('#pomo-night').onclick=()=>{
+    applyTimeMode(2,false);
+    audio.setEnabled(true);
+    syncAudioBtn();
+    toast('已开启晚自习灯光与虫鸣声景');
+  };
+
+  let campusStatusTimer=null;
+  async function refreshCampusStatus(){
+    if(location.protocol==='file:')return;
+    try{
+      const res=await fetch('/api/campus-status',{cache:'no-store'});
+      if(!res.ok)return;
+      const status=await res.json();
+      if(world.updateLed(status))dirty=true;
+    }catch{}
+  }
+  campusStatusTimer=setInterval(()=>{if(!document.hidden)refreshCampusStatus()},15000);
+
+  function teleportToPeer(peer){
+    if(guide.open)guide.close();
+    cancel();resetFreeFlight();seated=null;beforeSeat=null;mapMoved=false;jump=-1;followDepth=0;resetMouse();
+    mode='walk';
+    const [tx,tz]=safe(peer.x+1.6,peer.z+1.4);
+    const faceYaw=Math.atan2(tx-peer.x,tz-peer.z);
+    walker={x:tx,z:tz,yaw:faceYaw,pitch:.03};
+    nearestPlace();updateUI();
+    if(index===10||index===11)ensureClassroom();
+    toast('已传送到 '+peer.name+' 身边');
+    dirty=true;
+  }
+
   const multiplayer=createMultiplayer({scene,dirty:()=>{dirty=true},canOpenChat:()=>!isDialog(),getSkin:()=>selectedSkin,
     onChatClosed(){keys.clear();canvas.focus({preventScroll:true})},
     prepare(){releaseLook();cancel();keys.clear();stopStick();touchLift=0;lastSpace=-Infinity},
+    onTeleportPeer:teleportToPeer,
+    onStatusChange(){refreshCampusStatus();lastMapIndex=-1;if(guide.open)map(true)},
     onJoined(slot){
       select(2,'walk',false);
       const x=spots[2].walk[0]+(slot%4)*2.3,z=spots[2].walk[1]-Math.floor(slot/4)*3.4;
       [walker.x,walker.z]=safe(x,z);dirty=true;
       queueMicrotask(()=>canvas.focus());
     }
+  });
+
+  const guestbook=createGuestbook({
+    dialog:$('#guestbook-dialog'),
+    prepare(){releaseLook();cancel();keys.clear();stopStick();touchLift=0;lastSpace=-Infinity},
+    onClosed(){keys.clear();canvas.focus({preventScroll:true})},
+    getDefaultName:()=>multiplayer.getName(),
+    toast,
   });
   const radians=2*PI;
   const compactNumber=n=>Math.round(n*1000)/1000;
@@ -680,7 +772,10 @@ async function start(){
           if(x>=55&&x<=innerWidth-55&&y>=165&&y<=innerHeight-edge&&
              !(x>innerWidth-245&&y>innerHeight-230)){
             let skip=false;
-            if(i===10){
+            if(i===-2){
+              if(ground()&&origin.distanceTo(anchor)>36)skip=true;
+              else if(!ground()&&index!==20&&index!==1&&origin.distanceTo(anchor)>62)skip=true;
+            }else if(i===10){
               if(ground()&&(origin.distanceTo(anchor)<3||origin.distanceTo(anchor)>33||origin.z< -92.8))skip=true;
             }else if(i===7){
               if(index!==6&&!(ground()&&origin.distanceTo(anchor)<20))skip=true;
@@ -712,6 +807,13 @@ async function start(){
     $('#markers').append(element);pins.push({element,anchor:v(...(s.pin||[-78.55,2.62,-66.26])),i});
   }
   pins.sort((a,b)=>Number(b.i===10)-Number(a.i===10));
+  {
+    const gbPin=document.createElement('button');
+    gbPin.className='pin';gbPin.innerHTML='<span>校友留言墙</span>';
+    gbPin.onclick=()=>guestbook.open();
+    $('#markers').append(gbPin);
+    pins.unshift({element:gbPin,anchor:v(entryDisplay.notice.x,2.35,entryDisplay.notice.z),i:-2});
+  }
   const mapViewport=large.parentElement,zoomButton=$('#map-zoom');
   function centerMap(){
     const {x,z}=ground()?walker:orbit;
@@ -734,6 +836,8 @@ async function start(){
   large.onclick=e=>{
     const r=large.getBoundingClientRect();
     let [x,z]=fromMap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
+    const peerHit=drawMap.hitPeer(x,z,multiplayer.getPeers());
+    if(peerHit){teleportToPeer(peerHit);return}
     const target=drawMap.hit(x,z);
     if(target>0){select(target);return}
     guide.close();cancel();resetFreeFlight();seated=null;beforeSeat=null;updateUI();
@@ -742,9 +846,29 @@ async function start(){
     else {orbit.x=x;orbit.z=z;orbit.r=135;orbit.down=.81;mapMoved=true}
     dirty=true;
   };
-  $('#time').onclick=()=>{
-    time=(time+1)%3;const name=light.change(time);
-    $('#time i').innerHTML=icon(['sun','dusk','moon'][time]);toast(name);dirty=true;
+  $('#time').onclick=()=>applyTimeMode(time+1,true);
+  $('#audio').onclick=()=>{
+    const on=audio.setEnabled(!audio.isEnabled());
+    syncAudioBtn();
+    toast(on?(light.preset()===2?'已开启晚自习虫鸣与微风声景':'已开启校园微风与鸟鸣声景'):'已关闭校园声景');
+  };
+  $('#guestbook-btn').onclick=()=>guestbook.open();
+  function buildShareUrl(){
+    const url=new URL(location.href);url.search='';url.hash='';
+    const n1=v=>String(Math.round(v*10)/10),n2=v=>String(Math.round(v*100)/100);
+    if(ground()){
+      url.searchParams.set('at',['w',n1(walker.x),n1(walker.z),n2(walker.yaw),n2(walker.pitch),time].join(','));
+    }else{
+      url.searchParams.set('at',['f',n1(orbit.x),n1(orbit.z),n2(orbit.yaw),n2(orbit.down),n1(orbit.r),time].join(','));
+    }
+    const activeRoom=multiplayer.getRoom();
+    if(activeRoom)url.searchParams.set('room',activeRoom);
+    return url.href;
+  }
+  $('#share').onclick=async()=>{
+    const link=buildShareUrl();
+    try{await navigator.clipboard.writeText(link);toast('已复制当前坐标直达短链')}
+    catch{prompt('复制当前位置链接：',link)}
   };
   $('#seat').onclick=seatView;
   $('#walker-jump').onclick=startJump;
@@ -889,6 +1013,14 @@ async function start(){
     if(e.code==='KeyC'&&!e.repeat)select(10);
     if(e.code==='KeyF'&&ground()){e.preventDefault();seatView();return}
     if(e.code==='KeyM')openMap();
+    if(e.code==='KeyN')applyTimeMode(time+1,true);
+    if(e.code==='KeyB')$('#audio').click();
+    if(e.code==='KeyG')guestbook.open();
+    if(e.code==='KeyP'){pomodoro.toggle();updateUI()}
+    if(e.code==='KeyL')$('#share').click();
+    if(e.code==='BracketLeft')select(index-1,spots[index].indoor?returnView:mode);
+    if(e.code==='BracketRight')select(index+1,spots[index].indoor?returnView:mode);
+    if(e.key==='?'||(e.code==='Slash'&&e.shiftKey)){e.preventDefault();releaseLook();cancel();manual.showModal();return}
     if(e.code==='KeyH'){
       const hidden=document.body.classList.toggle('clean');
       if(hidden)toast('按 H 或 Esc 恢复界面');
@@ -961,6 +1093,8 @@ async function start(){
     if(jump>=0){jump+=dt/JUMP_TIME;if(jump>=1)jump=-1;dirty=true;}
     if(stepGain>.001){stepGain*=Math.exp(-dt*8);if(ground()&&!seated)dirty=true;}
     if(multiplayer.tick(now,dt,multiplayerPose))dirty=true;
+    const inClass19View=index===10||(camera.position.x>66&&camera.position.x<92&&camera.position.z>-110&&camera.position.z<-86&&camera.position.y<10);
+    if(inClass19View&&!document.hidden&&world.updateClock(Date.now()))dirty=true;
     const animate=!reduce&&!document.hidden&&!isDialog()&&now-lastPaint>85&&camera.position.distanceToSquared(flagOrigin)<46000;
     if(dirty||animate||settlingCamera){
       positionCamera();if(review)applyReview(camera,review);updateSeatUI();world.wave(now*.001);light.dome.position.copy(camera.position);
@@ -974,11 +1108,45 @@ async function start(){
         ready=true;loading.style.opacity=0;setTimeout(()=>loading.remove(),550);
         updateStreamBadge();
         pumpOutdoorQueue();
+        refreshCampusStatus();
       }
     }
     requestAnimationFrame(frame);
   }
-  resize();select(location.hash==='#19'?10:0,'fly',false);
+  function applySharedPosition(){
+    const raw=new URLSearchParams(location.search).get('at');
+    if(!raw)return false;
+    const parts=raw.split(',');
+    const style=parts[0];
+    if(style==='w'&&parts.length>=5){
+      const nums=parts.slice(1).map(Number);
+      if(!nums.every(Number.isFinite))return false;
+      const [rx,rz,ryaw,rpitch,rtime]=nums;
+      const [sx,sz]=safe(clamp(rx,-274,302),clamp(rz,northWall+3,19));
+      mode='walk';mapMoved=true;
+      walker={x:sx,z:sz,yaw:clamp(ryaw,-PI*2,PI*2),pitch:clamp(rpitch,-1.4,1.4)};
+      nearestPlace();
+      if(index===10||index===11)ensureClassroom();
+      if(Number.isInteger(rtime)&&rtime>=0&&rtime<=3)applyTimeMode(rtime,false);
+      updateUI();
+      toast('已直达分享坐标');
+      return true;
+    }
+    if(style==='f'&&parts.length>=6){
+      const nums=parts.slice(1).map(Number);
+      if(!nums.every(Number.isFinite))return false;
+      const [rx,rz,ryaw,rdown,rr,rtime]=nums;
+      mode='fly';mapMoved=true;
+      orbit={x:clamp(rx,-272,300),z:clamp(rz,northWall+3,20),yaw:clamp(ryaw,-PI*2,PI*2),down:clamp(rdown,.135,1.539),r:clamp(rr,23,690)};
+      if(Number.isInteger(rtime)&&rtime>=0&&rtime<=3)applyTimeMode(rtime,false);
+      updateUI();
+      toast('已直达分享坐标');
+      return true;
+    }
+    return false;
+  }
+  resize();
+  if(!applySharedPosition())select(location.hash==='#19'?10:0,'fly',false);
   frame(performance.now());
   if(new URLSearchParams(location.search).has('room')&&location.protocol!=='file:')queueMicrotask(()=>$('#room-toggle').click());
 }

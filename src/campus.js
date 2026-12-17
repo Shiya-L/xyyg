@@ -1,7 +1,7 @@
 import {finishPavements, asphalt, insetBrick, seed} from './pavement.js';
 import {northWall,eastGate,courtGate,entryDisplay} from './site-plan.js';
 import {streetDetails} from './street-details.js';
-import {entranceDisplay} from './entrance-display.js';
+import {entranceDisplay,createLedDisplay} from './entrance-display.js';
 import {entrance,sage,courtyard} from './landmarks.js';
 import * as T from 'three';
 import {v,rand,skipRand,canvasMap,PI,kit} from './kit.js';
@@ -317,9 +317,12 @@ export function campus(scene,gate=null,models={}){
     tree(x,z,h,'evergreen');
   }
   lamp(-59.5,-23.75,-PI/2);
-  entranceDisplay(k,g,tree,tar,hasGate);
+  const ledDisplay=createLedDisplay();
+  if(models.gate)ledDisplay.attachToGateModel(models.gate);
+  entranceDisplay(k,g,tree,tar,hasGate,ledDisplay);
   streetDetails(k,g,tree,surfaces);
-  const seatRooms=[],classroomGroups=[],setNight=buildings(k,g,seatRooms,trees,models,classroomGroups);
+  let updateClass19Clock=null;
+  const seatRooms=[],classroomGroups=[],setNight=buildings(k,g,seatRooms,trees,models,classroomGroups,fn=>{updateClass19Clock=fn});
   // White stone flag platform and a flag cut from a single curved cloth surface.
   const pole=-162;
   block(-96,-218.4,12,1.37);block(0,-192.4,11,1.55);
@@ -660,6 +663,7 @@ export function campus(scene,gate=null,models={}){
     model.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false});
     scene.add(model);
     if(id==='main'||id==='teaching')registerLitPanes(model);
+    if(id==='gate')ledDisplay.attachToGateModel(model);
     if(id==='classroom'){
       classroomModel=model;
       if(Number.isFinite(lastCamX))setVisibility(lastCamX,lastCamY,lastCamZ);
@@ -674,7 +678,7 @@ export function campus(scene,gate=null,models={}){
       if(room.special&&classroomModel)classroomModel.visible=near;
     }
   }
-  return {wave,walkHeight,seatRooms,night,clear:(x,z)=>obstacleHeight(x,z)===0,obstacleHeight,plans:k.plans,obstacles:k.obstacles,attachZoneModel,attachClassroomModel:m=>attachZoneModel('classroom',m),setVisibility};
+  return {wave,walkHeight,seatRooms,night,clear:(x,z)=>obstacleHeight(x,z)===0,obstacleHeight,plans:k.plans,obstacles:k.obstacles,attachZoneModel,attachClassroomModel:m=>attachZoneModel('classroom',m),setVisibility,updateClock:nowMs=>updateClass19Clock?updateClass19Clock(nowMs):false,updateLed:status=>ledDisplay.update(status)};
 }
 
 function town({box,panel}){

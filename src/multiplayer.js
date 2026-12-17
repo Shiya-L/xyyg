@@ -15,7 +15,7 @@ function nametag(scene,name){
   return {tag,dispose(){tag.removeFromParent();mat.dispose();tex.dispose()}};
 }
 
-export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onChatClosed}){
+export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onChatClosed,onTeleportPeer,onStatusChange}){
   const dialog=$('#room-dialog'),trigger=$('#room-toggle'),name=$('#room-name'),code=$('#room-code');
   const create=$('#room-create'),join=$('#room-join'),leave=$('#room-leave'),copy=$('#room-copy');
   const controls=$('#room-controls'),active=$('#room-active'),status=$('#room-message'),badge=$('#room-badge'),form=$('#room-form');
@@ -75,10 +75,30 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
     badge.textContent=retryCount?'重连中…':connected?'联机 · '+(peers.size+1)+' 人':'联机';
     $('#room-current').textContent=room;
     $('#room-count').textContent=retryCount?'正在恢复连接':(peers.size+1)+' / '+maxPeers+' 人';
-    $('#room-players').replaceChildren(...[name.value.trim()+'（你）',...Array.from(peers.values(),p=>p.name)].map(label=>{
-      const item=document.createElement('li');item.textContent=label;return item;
-    }));
+    const playerItems=[];
+    const selfItem=document.createElement('li');
+    selfItem.textContent=name.value.trim()+'（你）';
+    playerItems.push(selfItem);
+    for(const [id,peer] of peers.entries()){
+      const item=document.createElement('li');
+      const span=document.createElement('span');
+      span.textContent=peer.name;
+      item.append(span);
+      if(onTeleportPeer){
+        const go=document.createElement('button');
+        go.type='button';go.className='peer-go';go.textContent='去 TA 身边';
+        go.onclick=()=>{
+          if(!peer.current){notice(peer.name+' 正在同步位置，请稍等一秒。');return}
+          dialog.close();
+          onTeleportPeer({id,name:peer.name,x:peer.current[0],z:peer.current[2],yaw:peer.current[3]});
+        };
+        item.append(go);
+      }
+      playerItems.push(item);
+    }
+    $('#room-players').replaceChildren(...playerItems);
     trigger.setAttribute('aria-label',badge.textContent+'，打开房间面板');
+    onStatusChange?.();
   };
   const notice=msg=>{status.textContent=msg};
   function remove(id){
@@ -205,8 +225,19 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
   });
   addEventListener('pagehide',()=>stop(''));
   update();
+  function getPeers(){
+    const out=[];
+    for(const [id,p] of peers.entries()){
+      if(!p.current)continue;
+      out.push({id,name:p.name,x:p.current[0],z:p.current[2],yaw:p.current[3],visible:!!p.current[8]});
+    }
+    return out;
+  }
   return {
     openChat,
+    getPeers,
+    getRoom:()=>room,
+    getName:()=>name.value.trim(),
     tick(now,dt,state){
       if(!room||retryCount||socket?.readyState!==WebSocket.OPEN)return false;
       if(now>=nextSync){

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {PI,v} from './kit.js';
+import {beijingClockParts} from './pomodoro.js';
 
 export const podium19={x:.99,z:0,width:1.56,span:7.1,rise:.115};
 export const teacherDesk19={x:1.04,z:1.43,width:.77,span:1.61};
@@ -48,7 +49,7 @@ function teachingArea(box,plank,obstacle,walkSurface){
 
 // Local +X points from the board toward the back of the room. The corridor
 // is on the viewer's right when seated. No faces, names or exam slips.
-export function furnish19({k,useModel=false,box,plank,cyl,print,obstacle,walkSurface,arrange,rand,text,matte,shaded,wood,addSeat,blockSight}){
+export function furnish19({k,useModel=false,box,plank,cyl,print,panel,obstacle,walkSurface,arrange,rand,text,matte,shaded,wood,addSeat,blockSight,onClock}){
   // The seeded layout is also the source of selection bounds and occlusion.
   // Reuse it on both paths, but draw the interactive screen prints only once.
   if(useModel){box=plank=cyl=()=>{};k={push:()=>{}}}
@@ -94,16 +95,42 @@ export function furnish19({k,useModel=false,box,plank,cyl,print,obstacle,walkSur
   box(.46,.989,1.98,.089,.038,.16,0xb98446);
   for(let i=0;i<4;i++)box(.461,.982,1.5+.095*i,.017,.017,.064,i%2?0xfbdec6:0xfffae3);
   box(.287,2.802,0,.143,.457,.46,0xd0c9bb);
-  wallPrint(.362,2.802,0,.405,.403,384,(c,w,h)=>{
-    c.fillStyle='#fff9ed';c.fillRect(0,0,w,h);c.translate(w/2,h/2);
-    for(let i=0;i<60;i++){
-      const a=i*PI/30;
-      if(i%5===0)text(c,String(i/5||12),144*Math.sin(a),-144*Math.cos(a),39,'#2b2e2b','center','Arial');
-      c.save();c.rotate(a);c.fillStyle='#434139';c.fillRect(-1.8,-181,3.6,i%5?6:14);c.restore();
+  {
+    const cw=384,ch=384;
+    const cn=document.createElement('canvas');cn.width=cw;cn.height=ch;
+    const ctx=cn.getContext('2d');
+    const clockTex=new T.CanvasTexture(cn);
+    clockTex.colorSpace=T.SRGBColorSpace;clockTex.anisotropy=4;
+    let lastSec=-1;
+    function drawClock(nowMs=Date.now()){
+      const {hour,min,sec,totalSec}=beijingClockParts(nowMs);
+      if(totalSec===lastSec)return false;
+      lastSec=totalSec;
+      ctx.save();
+      ctx.setTransform(1,0,0,1,0,0);
+      ctx.fillStyle='#fff9ed';ctx.fillRect(0,0,cw,ch);
+      ctx.translate(cw/2,ch/2);
+      for(let i=0;i<60;i++){
+        const a=i*PI/30;
+        if(i%5===0)text(ctx,String(i/5||12),144*Math.sin(a),-144*Math.cos(a),39,'#2b2e2b','center','Arial');
+        ctx.save();ctx.rotate(a);ctx.fillStyle='#434139';ctx.fillRect(-1.8,-181,3.6,i%5?6:14);ctx.restore();
+      }
+      const hAng=((hour%12)+min/60+sec/3600)*PI/6;
+      const mAng=(min+sec/60)*PI/30;
+      const sAng=sec*PI/30;
+      ctx.save();ctx.rotate(hAng);ctx.fillStyle='#272b28';ctx.fillRect(-7,-96,14,112);ctx.restore();
+      ctx.save();ctx.rotate(mAng);ctx.fillStyle='#272b28';ctx.fillRect(-5,-132,10,148);ctx.restore();
+      ctx.save();ctx.rotate(sAng);ctx.fillStyle='#932f26';ctx.fillRect(-2,-148,4,174);ctx.restore();
+      ctx.fillStyle='#272b28';ctx.beginPath();ctx.arc(0,0,9,0,PI*2);ctx.fill();
+      ctx.fillStyle='#932f26';ctx.beginPath();ctx.arc(0,0,4,0,PI*2);ctx.fill();
+      ctx.restore();
+      clockTex.needsUpdate=true;
+      return true;
     }
-    c.fillStyle='#272b28';c.fillRect(-7,-124,14,138);c.fillRect(-14,-8,109,16);
-    c.fillStyle='#932f26';c.rotate(-2.51);c.fillRect(-2,-148,4,170);
-  });
+    drawClock(Date.now());
+    panel(.362,2.802,0,.405,.403,side,new T.MeshBasicMaterial({map:clockTex,alphaTest:.5}));
+    onClock?.(drawClock);
+  }
   wallPrint(.237,1.897,-2.937,.84,.807,512,(c,w,h)=>{
     c.fillStyle='#fffdf0';c.fillRect(0,0,w,h);
     const labels=['学习目标','温馨提醒','值日生','课程安排','今日作业'];
