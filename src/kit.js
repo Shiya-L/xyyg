@@ -4,6 +4,16 @@ export const PI=Math.PI;
 export const v=(x,y,z)=>new T.Vector3(x,y,z);
 let state=1907;
 export function rand(){state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296}
+export function skipRand(steps){
+  let a=1664525,c=1013904223,accA=1,accC=0,n=steps>>>0;
+  while(n>0){
+    if(n&1){accA=Math.imul(accA,a)>>>0;accC=(Math.imul(accC,a)+c)>>>0}
+    c=Math.imul(a+1,c)>>>0;
+    a=Math.imul(a,a)>>>0;
+    n>>>=1;
+  }
+  state=(Math.imul(accA,state)+accC)>>>0;
+}
 export function canvasMap(w,h,paint){
   const canvas=document.createElement('canvas');
   canvas.width=w; canvas.height=h;
@@ -18,6 +28,8 @@ export function kit(scene){
     ball=new T.SphereGeometry(1,12,8), vertical=new T.PlaneGeometry(),
     floor=new T.PlaneGeometry().rotateX(-PI/2);
   const batches=new Map(), plans=[],obstacles=[],walkSurfaces=[], m=new T.Matrix4(), q=new T.Quaternion();
+  let zone='';
+  const setZone=z=>{zone=z};
   const mat=new T.MeshLambertMaterial(), flat=new T.MeshLambertMaterial(),
     glow=new T.MeshBasicMaterial();
   const axis=v(0,1,0);
@@ -28,7 +40,8 @@ export function kit(scene){
   });
   const shade=new T.MeshBasicMaterial({map:shadeMap,transparent:true,depthWrite:false});
   function push(geo,material,x,y,z,w,h,d,color,angle=0,cast=true){
-    const key=geo.id+'-'+material.id+'-'+cast;
+    const bucket=zone==='outer'?(x>=0?'E':'W')+(z>=-130?'S':'N'):zone;
+    const key=geo.id+'-'+material.id+'-'+cast+'-'+bucket;
     if(!batches.has(key))batches.set(key,{geo,material,items:[],cast});
     const quat=typeof angle==='number'?q.setFromAxisAngle(axis,angle):angle;
     m.compose(v(x,y,z),quat,v(w,h,d));
@@ -65,9 +78,9 @@ export function kit(scene){
       const obj=new T.InstancedMesh(geo,material,items.length);
       obj.castShadow=cast;obj.receiveShadow=!material.isMeshBasicMaterial;
       items.forEach(([mat,col],i)=>{obj.setMatrixAt(i,mat);obj.setColorAt(i,new T.Color(col))});
-      obj.computeBoundingSphere();scene.add(obj);
+      obj.computeBoundingSphere();obj.updateMatrix();obj.matrixAutoUpdate=false;scene.add(obj);
     }
     batches.clear();
   }
-  return {scene,box,cyl,orb,push,line,slab,shadow,panel,label,block,mark,plans,obstacles,walkSurfaces,finish};
+  return {scene,box,cyl,orb,push,line,slab,shadow,panel,label,block,mark,setZone,plans,obstacles,walkSurfaces,finish};
 }

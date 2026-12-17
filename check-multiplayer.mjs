@@ -54,6 +54,21 @@ async function open(nameOrigin=origin){
 }
 try{
   const head=await fetch(origin+'/',{method:'HEAD'});assert.equal(head.status,200);
+  const home=await fetch(origin+'/');
+  assert.equal(home.status,200);
+  assert.equal(home.headers.get('cache-control'),'no-cache');
+  const etag=home.headers.get('etag');
+  assert.ok(etag,'index.html must include ETag');
+  const homeHtml=await home.text();
+  const revalidated=await fetch(origin+'/',{headers:{'If-None-Match':etag}});
+  assert.equal(revalidated.status,304);
+  const cssMatch=homeHtml.match(/href="(assets\/style-[^"]+\.css)"/);
+  assert.ok(cssMatch,'index.html must reference hashed CSS asset');
+  const cssRes=await fetch(origin+'/'+cssMatch[1]);
+  assert.equal(cssRes.status,200);
+  assert.match(cssRes.headers.get('cache-control')||'',/immutable/);
+  assert.equal((await fetch(origin+'/assets/../server.mjs')).status,404);
+  assert.equal((await fetch(origin+'/'+cssMatch[1]+'.gz')).status,404);
   const initial=await health();
   assert.equal(initial.rooms,0);
   assert.equal(initial.maxRooms,2);

@@ -156,7 +156,8 @@ else
 
     release=$(mktemp -d "$base/releases/$(date -u +%Y%m%d-%H%M%S)-XXXXXXXX")
     chmod 755 "$release"
-    install -m 644 "$source_dir"/{index.html,serve.mjs,server.mjs,package.json,package-lock.json,SHA256SUMS} "$release/"
+    install -m 644 "$source_dir"/{serve.mjs,server.mjs,package.json,package-lock.json,SHA256SUMS} "$release/"
+    cp -a "$source_dir/dist" "$release/dist"
     install -d "$release/deploy"
     install -m 644 "$source_dir"/deploy/{xyyg.conf,xyyg.service,xyyg.env.example,release.sh,README.md} "$release/deploy/"
     if [[ ! -x $runtime ]]; then
@@ -197,7 +198,7 @@ sudo systemctl reload nginx
 https=(curl -sS --max-time 5 --noproxy '*' --resolve xyyg.online:443:127.0.0.1)
 check_site() {
     "${https[@]}" -f -D "$release/backup/headers" https://xyyg.online/ |
-        cmp -s - "$release/index.html" || return 1
+        cmp -s - "$release/dist/index.html" || return 1
     grep -qi '^Cache-Control: no-cache' "$release/backup/headers" &&
         grep -qi '^ETag:' "$release/backup/headers"
 }

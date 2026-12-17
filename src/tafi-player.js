@@ -1,16 +1,14 @@
 import * as T from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {creativeFlightPose} from './walker.js';
 import {SEATED_HIP} from './seating.js';
-import tafiBytes from './assets/tafi/tafi-v7.glb';
+import {MODELS} from './asset-manifest.js';
+import {loadGlb} from './gltf-loader.js';
 
-// The campus build embeds the compressed GLB. Never fetch a sidecar asset,
-// including when the HTML is opened directly from disk.
 export async function loadTafi(scene){
-  if(!globalThis.DecompressionStream)return null;
+  const url=MODELS['tafi-v7'];
+  if(!url)return null;
   try{
-    const raw=new Blob([tafiBytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-    const {scene:model}=await new GLTFLoader().parseAsync(await new Response(raw).arrayBuffer(),'');
+    const {scene:model}=await loadGlb(url);
     return createTafi(scene,model);
   }catch(err){
     console.warn('Tafi V7 unavailable; keeping other characters playable.',err);

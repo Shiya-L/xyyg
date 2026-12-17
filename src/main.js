@@ -2,10 +2,11 @@ import * as T from 'three';
 import {v,PI} from './kit.js';
 import {campus} from './campus.js';
 import {loadMainGate} from './main-gate.js';
-import {loadCampusModels} from './campus-models.js';
+import {loadCoreCampusModels,loadClassroomModel,isLegacyModels} from './campus-models.js';
+import {MODELS,TEXTURES} from './asset-manifest.js';
+import {preloadBakedTextures} from './baked.js';
 import {makeWalker,cameraDistance,jumpHeight,JUMP_TIME} from './walker.js';
 import {SKIN_OPTIONS,normalizeSkin} from './walker-skins.js';
-import {loadTafi} from './tafi-player.js';
 import {lighting} from './light.js';
 import {applyReview} from './local-scene-review.js';
 import {createMouseLook, mousePitch} from './mouse-look.js';
@@ -31,34 +32,96 @@ async function start(){
   document.querySelectorAll('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i));
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(47,1,.35,2100);
-  const [gate,models,tafi]=await Promise.all([loadMainGate(),loadCampusModels(),loadTafi(scene)]);
+  const progressBar=$('#loading .progress span'),loadingText=$('#loading p');
+  const progressMap=new Map();
+  let lastPct=0;
+  function reportProgress(key,loaded,total){
+    progressMap.set(key,[loaded,Math.max(loaded,total||1)]);
+    let sumL=0,sumT=0;
+    for(const [l,t] of progressMap.values()){sumL+=l;sumT+=t}
+    const pct=sumT?Math.min(98,Math.round(sumL/sumT*100)):0;
+    if(pct>lastPct){
+      lastPct=pct;
+      if(progressBar)progressBar.style.width=pct+'%';
+      if(loadingText)loadingText.textContent='正在加载校园模型… '+pct+'%';
+    }
+  }
+  const initialClass19=location.hash==='#19';
+  const expectClassroom=!isLegacyModels()&&!!MODELS.classroom;
+  const p0Textures=Object.keys(TEXTURES).filter(k=>initialClass19||!k.startsWith('floor-class19-legacy'));
+  const [gate,models,initialClassroom]=await Promise.all([
+    loadMainGate((l,t)=>reportProgress('main-gate',l,t)),
+    loadCoreCampusModels((id,l,t)=>reportProgress(id,l,t)),
+    initialClass19&&expectClassroom?loadClassroomModel():Promise.resolve(null),
+    preloadBakedTextures(p0Textures),
+  ]);
+  if(progressBar)progressBar.style.width='100%';
+  if(initialClassroom)models.classroom=initialClassroom;
+  else if(expectClassroom)models.classroomPending=true;
   const world=campus(scene,gate,models);
-  canvas.dataset.models=Object.keys(models).filter(k=>k!=='chongliPlinth').join(',');
+  const activeModelList=()=>Object.keys(models).filter(k=>k!=='chongliPlinth'&&k!=='classroomPending').join(',');
+  canvas.dataset.models=activeModelList();
   canvas.dataset.chongliPlinth=models.chongliPlinth?'blender':'legacy';
   canvas.dataset.gate=gate?'blender':'legacy';
+  let classroomRequested=!!initialClassroom;
+  function ensureClassroom(){
+    if(classroomRequested||!expectClassroom)return;
+    classroomRequested=true;
+    loadClassroomModel().then(model=>{
+      if(!model)return;
+      models.classroom=model;
+      delete models.classroomPending;
+      world.attachClassroomModel(model);
+      canvas.dataset.models=activeModelList();
+      dirty=true;
+    });
+  }
   const skinKey='xyyg-avatar-skin';
   let selectedSkin='classic';
   try{selectedSkin=normalizeSkin(localStorage.getItem(skinKey))}catch{}
   const steve=makeWalker(scene,selectedSkin);
   // Keep the local character independent from the outfit shared with the room.
   const characterKey='xyyg-local-player-character';
-  const avatars=new Map([['steve',steve],['tafi',tafi]]);
+  const hasTafi=!!MODELS['tafi-v7'];
+  let tafi=null,tafiPromise=null,wantedAvatar='steve';
+  const avatars=new Map([['steve',steve]]);
   let avatar=steve;
   canvas.dataset.skin=selectedSkin;
   canvas.dataset.avatar='steve';
-  if(tafi){
-    canvas.dataset.tafiBones=String(tafi.boneCount);
-    canvas.dataset.tafiMeshes=String(tafi.meshCount);
+  function ensureTafi(){
+    if(tafi)return Promise.resolve(tafi);
+    if(!hasTafi)return Promise.resolve(null);
+    if(!tafiPromise){
+      tafiPromise=import('./tafi-player.js').then(({loadTafi})=>loadTafi(scene)).then(loaded=>{
+        if(loaded){
+          tafi=loaded;
+          avatars.set('tafi',loaded);
+          canvas.dataset.tafiBones=String(loaded.boneCount);
+          canvas.dataset.tafiMeshes=String(loaded.meshCount);
+        }
+        return loaded;
+      });
+    }
+    return tafiPromise;
   }
   function chooseAvatar(id,save=true){
     const next=avatars.get(id);
     if(!next)return;
+    wantedAvatar=id;
     avatar.root.visible=false;
     avatar=next;
     canvas.dataset.avatar=id;
     if(save)try{localStorage.setItem(characterKey,id)}catch{}
   }
-  try{chooseAvatar(localStorage.getItem(characterKey),false)}catch{}
+  try{
+    const saved=localStorage.getItem(characterKey);
+    if(saved==='tafi'&&hasTafi){
+      wantedAvatar='tafi';
+      ensureTafi().then(loaded=>{
+        if(loaded&&wantedAvatar==='tafi'){chooseAvatar('tafi',false);updateUI();dirty=true}
+      });
+    }else chooseAvatar(saved,false);
+  }catch{}
   let stride=0,stepGain=0,followDepth=0,jump=-1,settlingCamera=false;
   let freeFly=false,landing=false,flightAlt=0,lastSpace=-Infinity,touchLift=0,flyPhase=0,flyBlend=0;
   const groundRoof=(x,z)=>world.plans.some(p=>['building','red'].includes(p.kind)&&Math.abs(x-p.x)<p.w/2+.45&&Math.abs(z-p.z)<p.d/2+.45);
@@ -198,8 +261,13 @@ async function start(){
     }
   });
   const isDialog=()=>guide.open||manual.open||$('#room-dialog').open||$('#chat-dialog').open||$('#skin-dialog').open;
+  let lastMapX=NaN,lastMapZ=NaN,lastMapYaw=NaN,lastMapIndex=-1;
   const map=(full=false)=>{
     let s=ground()?walker:orbit;
+    if(!full){
+      if(index===lastMapIndex&&Math.hypot(s.x-lastMapX,s.z-lastMapZ)<.45&&Math.abs(s.yaw-lastMapYaw)<.03)return;
+      lastMapX=s.x;lastMapZ=s.z;lastMapYaw=s.yaw;lastMapIndex=index;
+    }
     drawMap(full,s.x,s.z,s.yaw,index);
   };
   const safe=(x,z)=>{
@@ -249,6 +317,7 @@ async function start(){
     const fromGallery=spots[index].galleryHeight&&!mapMoved;
     index=(i+spots.length)%spots.length;
     const spot=spots[index];
+    if(index===10||index===11)ensureClassroom();
     const previousMode=mode;
     if(spot.indoor){returnView=style;style='walk'}
     resetFreeFlight();seated=null;beforeSeat=null;mapMoved=false;jump=-1;followDepth=0;resetMouse();
@@ -508,6 +577,8 @@ async function start(){
     camera.updateProjectionMatrix();camera.updateMatrixWorld();
     light.dome.position.copy(camera.position);
   }
+  const buildingPlans=world.plans.filter(p=>p.kind==='building'||p.kind==='red');
+  const projTmp=new T.Vector3();
   function project(){
     const taken=[];
     const origin=camera.position;
@@ -519,37 +590,47 @@ async function start(){
         const t=m/length;
         if(lerp(origin.y,anchor.y,t)>20)continue;
         const x=lerp(origin.x,anchor.x,t),z=lerp(origin.z,anchor.z,t);
-        if(world.plans.some(p=>(p.kind==='building'||p.kind==='red')&&
-          Math.abs(p.x-x)<p.w/2&&Math.abs(p.z-z)<p.d/2))return true;
+        for(let b=0;b<buildingPlans.length;b++){
+          const p=buildingPlans[b];
+          if(Math.abs(p.x-x)<p.w/2&&Math.abs(p.z-z)<p.d/2)return true;
+        }
       }
       return false;
     }
-    for(let {element,anchor,i} of pins){
-      element.hidden=true;
-      if(taken.length>=(innerWidth<740?3:6)||!showTags||i===index||ground()&&spots[index].indoor)continue;
-      if(ground()&&index===11&&i!==10&&origin.z< -86&&origin.z> -93)continue;
-      if(ground()&&index===12&&i===2)continue;
-      if(i===10)anchor.set(...(ground()?[82.55,3.34,-92.6]:spots[10].pin));
-      const p=anchor.clone().project(camera);
-      if(p.z>1||p.z<0)continue;
-      const x=innerWidth*(p.x+1)/2, y=innerHeight*(1-p.y)/2;
-      const edge=innerWidth<740?115:150;
-      if(x<55||x>innerWidth-55||y<165||y>innerHeight-edge||
-         (x>innerWidth-245&&y>innerHeight-230))continue;
-      if(i===10){
-        if(ground()&&(origin.distanceTo(anchor)<3||origin.distanceTo(anchor)>33||origin.z< -92.8))continue;
-      }else if(i===7){
-        if(index!==6&&!(ground()&&origin.distanceTo(anchor)<20))continue;
-      }else{
-        if(ground()&&(origin.distanceTo(anchor)>82||origin.distanceTo(anchor)<32))continue;
-        if(obscured(anchor))continue;
+    for(let pin of pins){
+      const {element,anchor,i}=pin;
+      let visible=false,rx=0,ry=0;
+      if(!(taken.length>=(innerWidth<740?3:6)||!showTags||i===index||ground()&&spots[index].indoor)&&
+         !(ground()&&index===11&&i!==10&&origin.z< -86&&origin.z> -93)&&
+         !(ground()&&index===12&&i===2)){
+        if(i===10)anchor.set(...(ground()?[82.55,3.34,-92.6]:spots[10].pin));
+        const p=projTmp.copy(anchor).project(camera);
+        if(p.z<=1&&p.z>=0){
+          const x=innerWidth*(p.x+1)/2, y=innerHeight*(1-p.y)/2;
+          const edge=innerWidth<740?115:150;
+          if(x>=55&&x<=innerWidth-55&&y>=165&&y<=innerHeight-edge&&
+             !(x>innerWidth-245&&y>innerHeight-230)){
+            let skip=false;
+            if(i===10){
+              if(ground()&&(origin.distanceTo(anchor)<3||origin.distanceTo(anchor)>33||origin.z< -92.8))skip=true;
+            }else if(i===7){
+              if(index!==6&&!(ground()&&origin.distanceTo(anchor)<20))skip=true;
+            }else{
+              if(ground()&&(origin.distanceTo(anchor)>82||origin.distanceTo(anchor)<32))skip=true;
+              else if(obscured(anchor))skip=true;
+            }
+            if(!skip&&!taken.some(([a,b])=>Math.abs(a-x)<113&&Math.abs(b-y)<60)){
+              taken.push([x,y]);visible=true;rx=Math.round(x);ry=Math.round(y);
+            }
+          }
+        }
       }
-      if(taken.some(([a,b])=>Math.abs(a-x)<113&&Math.abs(b-y)<60))continue;
-      
-      taken.push([x,y]);element.hidden=false;
-      element.style.transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px) translate(-50%,-100%)';
+      if(element.hidden!==!visible)element.hidden=!visible;
+      if(visible&&(pin.rx!==rx||pin.ry!==ry)){
+        pin.rx=rx;pin.ry=ry;
+        element.style.transform='translate('+rx+'px,'+ry+'px) translate(-50%,-100%)';
+      }
     }
-
   }
   for(const [i,s] of spots.entries()){
     const el=document.createElement('button');
@@ -602,20 +683,19 @@ async function start(){
   $('#walker-view').onclick=cycleView;
   const skinDialog=$('#skin-dialog'),skinChoices=[...skinDialog.querySelectorAll('[data-skin-choice]')];
   const avatarChoices=[...skinDialog.querySelectorAll('[data-avatar-choice]')];
-  for(const button of avatarChoices)button.hidden=!avatars.get(button.dataset.avatarChoice);
+  for(const button of avatarChoices)button.hidden=button.dataset.avatarChoice==='tafi'?!hasTafi:!avatars.get(button.dataset.avatarChoice);
   if(avatarChoices.some(button=>!button.hidden)){
     $('#skin-toggle').textContent='角色换装';
     $('#skin-title').textContent='角色与换装';
-    $('#skin-description').textContent=location.protocol==='file:'
-      ?'点选角色即可切换。选择下方任一套服装可换回史蒂夫。'
-      :'永雏塔菲仅自己可见。同房玩家看到的是你选的史蒂夫装扮。';
+    $('#skin-description').textContent='永雏塔菲仅自己可见。同房玩家看到的是你选的史蒂夫装扮。';
   }
   function syncSkinButtons(){
     for(const button of skinChoices)button.setAttribute('aria-pressed',String(avatar===steve&&button.dataset.skinChoice===selectedSkin));
-    for(const button of avatarChoices)button.setAttribute('aria-pressed',String(avatar===avatars.get(button.dataset.avatarChoice)));
+    for(const button of avatarChoices)button.setAttribute('aria-pressed',String(wantedAvatar===button.dataset.avatarChoice&&avatar===avatars.get(button.dataset.avatarChoice)));
   }
   $('#skin-toggle').onclick=()=>{
     releaseLook();cancel();keys.clear();stopStick();touchLift=0;lastSpace=-Infinity;
+    if(hasTafi)ensureTafi();
     syncSkinButtons();skinDialog.showModal();
   };
   for(const button of skinChoices)button.onclick=()=>{
@@ -627,9 +707,15 @@ async function start(){
     if(ground()&&!seated){viewIndex=2;followDepth=0;updateLookUI()}
     dirty=true;toast('已换上'+SKIN_OPTIONS[selectedSkin]);
   };
-  for(const button of avatarChoices)button.onclick=()=>{
+  for(const button of avatarChoices)button.onclick=async()=>{
     if(button.hidden)return;
-    chooseAvatar(button.dataset.avatarChoice);syncSkinButtons();skinDialog.close();
+    const id=button.dataset.avatarChoice;
+    if(id==='tafi'&&!tafi){
+      toast('正在加载永雏塔菲…');
+      const loaded=await ensureTafi();
+      if(!loaded){toast('永雏塔菲加载失败，请稍后再试');return}
+    }
+    chooseAvatar(id);syncSkinButtons();skinDialog.close();
     if(ground()&&!seated){viewIndex=2;followDepth=0;updateLookUI()}
     dirty=true;toast('已切换'+button.querySelector('strong').textContent);
   };
@@ -743,6 +829,7 @@ async function start(){
   window.addEventListener('keyup',e=>keys.delete(e.code));
   window.addEventListener('blur',()=>{releaseLook();keys.clear();pointers.clear();stopStick();touchLift=0;lastSpace=-Infinity});
   const key=(a,b)=>+(keys.has(a)||keys.has(b));
+  const flagOrigin=v(0,22,-162);
   function frame(now){
     const dt=clamp((now-lastTime)/1000,0,.1);lastTime=now;
     if(!isDialog()){
@@ -805,14 +892,21 @@ async function start(){
     if(jump>=0){jump+=dt/JUMP_TIME;if(jump>=1)jump=-1;dirty=true;}
     if(stepGain>.001){stepGain*=Math.exp(-dt*8);if(ground()&&!seated)dirty=true;}
     if(multiplayer.tick(now,dt,multiplayerPose))dirty=true;
-    const animate=!reduce&&!document.hidden&&!isDialog()&&now-lastPaint>85&&camera.position.distanceToSquared(v(0,22,-162))<46000;
+    const animate=!reduce&&!document.hidden&&!isDialog()&&now-lastPaint>85&&camera.position.distanceToSquared(flagOrigin)<46000;
     if(dirty||animate||settlingCamera){
       positionCamera();if(review)applyReview(camera,review);updateSeatUI();world.wave(now*.001);light.dome.position.copy(camera.position);
+      const cp=camera.position;
+      if(!classroomRequested&&cp.y<24&&cp.x>50&&cp.x<110&&cp.z>-125&&cp.z<-70)ensureClassroom();
+      world.setVisibility(cp.x,cp.y,cp.z);
       renderer.render(scene,camera);
       if(dirty){map();project()}
       lastPaint=now;dirty=false;
       if(!ready){
         ready=true;loading.style.opacity=0;setTimeout(()=>loading.remove(),550);
+        if(!classroomRequested&&expectClassroom){
+          if(globalThis.requestIdleCallback)requestIdleCallback(()=>ensureClassroom(),{timeout:2500});
+          else setTimeout(()=>ensureClassroom(),1200);
+        }
       }
     }
     requestAnimationFrame(frame);

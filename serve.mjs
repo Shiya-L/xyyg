@@ -17,14 +17,14 @@ if (process.argv.includes('--check-config')) {
 const settings = readSettings(process.env);
 const {port} = settings;
 const host = process.argv.includes('--lan') ? '0.0.0.0' : '127.0.0.1';
-const asset = new URL('./index.html', import.meta.url);
+const root = new URL('./dist', import.meta.url);
 try {
-  await readFile(asset);
+  await readFile(new URL('./dist/index.html', import.meta.url));
 } catch (cause) {
-  throw new Error('无法读取 index.html，请检查文件权限或先运行 npm run build。', {cause});
+  throw new Error('无法读取 dist/index.html，请检查文件权限或先运行 npm run build。', {cause});
 }
 
-const app = createCampusServer({asset, ...settings});
+const app = createCampusServer({root, ...settings});
 app.server.listen(port, host, () => {
   console.log(`http://127.0.0.1:${port} (listening on ${host})`);
 });

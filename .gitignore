@@ -6,7 +6,9 @@ node_modules/
 /playwright-report/
 /test-results/
 
-# 构建副本和发布包。根目录 index.html 随源码提交
+# 构建产物、构建缓存和发布包
+/dist/
+/.cache/
 /output/
 /成品/
 xyyg-server*.tar.gz

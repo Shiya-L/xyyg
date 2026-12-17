@@ -1,4 +1,5 @@
 import {canvasMap} from './kit.js';
+import {getBakedTexture} from './baked.js';
 import * as THREE from 'three';
 
 const TAU = Math.PI * 2;
@@ -19,6 +20,13 @@ function randomAt(x, z) {
 // Tileable dappled shade and pairs of light/dark leaf marks. Mipmaps keep the
 // texture from shimmering when the camera climbs above the canopy.
 function leafMap() {
+  const baked = getBakedTexture('leaf-map', {colorSpace: THREE.NoColorSpace, repeat: true, anisotropy: 4, flipY: false});
+  if (baked) {
+    baked.magFilter = THREE.LinearFilter;
+    baked.minFilter = THREE.LinearMipmapLinearFilter;
+    baked.generateMipmaps = true;
+    return baked;
+  }
   const rand = randomAt(7, 19), n = 128;
   const tone = new Float32Array(n * n).fill(0.82);
   for (let cells = 4; cells <= n; cells *= 2) {
@@ -381,6 +389,8 @@ export function createGarden(scene) {
         mesh.setColorAt(i, colors[i]);
       });
       mesh.computeBoundingSphere();
+      mesh.updateMatrix();
+      mesh.matrixAutoUpdate = false;
       scene.add(mesh);
       matrices.length = colors.length = 0;
     }

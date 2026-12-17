@@ -4,15 +4,22 @@ import {streetDetails} from './street-details.js';
 import {entranceDisplay} from './entrance-display.js';
 import {entrance,sage,courtyard} from './landmarks.js';
 import * as T from 'three';
-import {v,rand,canvasMap,PI,kit} from './kit.js';
+import {v,rand,skipRand,canvasMap,PI,kit} from './kit.js';
+import {getBakedTexture} from './baked.js';
 import {createGarden} from './garden.js';
 import {buildSports} from './sports.js';
 import {buildings} from './buildings.js';
 import {teachingCourt,courtyardTrees} from './teaching-court.js';
 import {fieldAccess,approachReserved} from './field-access.js';
 
-function groundMaterial(size,lines=0,grass=false){
-  const tex=canvasMap(512,512,(ctx,w,h)=>{
+function groundMaterial(size,lines=0,grass=false,bakedKey=''){
+  const baked=bakedKey?getBakedTexture(bakedKey,{colorSpace:T.SRGBColorSpace,repeat:true,anisotropy:4}):null;
+  let tex=baked;
+  if(baked){
+    // Preserve exact global kit.js PRNG state without running 262,144+ pixel noise steps.
+    skipRand(lines*lines+512*512+(grass?6000*3:0));
+  }else{
+    tex=canvasMap(512,512,(ctx,w,h)=>{
     ctx.fillStyle='#f5f3ef';ctx.fillRect(0,0,w,h);
     if(lines){
       const unit=w/lines;
@@ -48,7 +55,8 @@ function groundMaterial(size,lines=0,grass=false){
       ctx.fillRect(rand()*512,rand()*512,2,7);
     }
   });
-  tex.wrapS=tex.wrapT=T.RepeatWrapping;
+    tex.wrapS=tex.wrapT=T.RepeatWrapping;
+  }
   const mat=new T.MeshLambertMaterial({map:tex});
   mat.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',
@@ -59,7 +67,7 @@ function groundMaterial(size,lines=0,grass=false){
 }
 export function campus(scene,gate=null,models={}){
   // Local components are placed by the building; no duplicate at world zero.
-  for(const [name,zone] of Object.entries(models))if(name!=='chongliPlinth')scene.add(zone);
+  for(const [name,zone] of Object.entries(models))if(name!=='chongliPlinth'&&zone?.isObject3D)scene.add(zone);
   const k=kit(scene),g=createGarden(scene),trees=courtyardTrees(k,g);
   const {box,cyl,orb,line,panel,slab,label,block,mark,shadow}=k;
   const pools=new T.MeshBasicMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,opacity:0,
@@ -72,8 +80,8 @@ export function campus(scene,gate=null,models={}){
     g.lamp(x,z,rotation);block(x,z,.2,.2);
     slab(x+1.2*Math.sin(rotation),z,10,10,0xffffff,.18,0,pools);
   }
-  const turf=groundMaterial(13,0,true),tile=groundMaterial(8,12),
-    brick=groundMaterial(6,22),tar=groundMaterial(14);
+  const turf=groundMaterial(13,0,true,'ground-turf'),tile=groundMaterial(8,12,false,'ground-tile'),
+    brick=groundMaterial(6,22,false,'ground-brick'),tar=groundMaterial(14,0,false,'ground-tar');
   const surfaces=new Map([[turf,'grass'],[tile,'concrete'],[brick,'brick'],[tar,'asphalt']]);
   const walk=(x,z,w,d,color=0xe6c2af,y=.052)=>slab(x,z,w,d,color,y,0,brick);
   const grass=(x,z,w,d,y=.034)=>slab(x,z,w,d,0x779751,y,0,turf);
@@ -142,7 +150,7 @@ export function campus(scene,gate=null,models={}){
   for(let j=0;j<3;j++)tree(-152,-26+6*j,7+j*.7);
   walk(-96,-78,86,33,0xeddac8);
   // Brick inset framed by a pale concrete apron and narrow planting strips.
-  const courtyardInset=new T.MeshLambertMaterial({alphaTest:.5,map:canvasMap(1536,512,insetBrick)});
+  const courtyardInset=new T.MeshLambertMaterial({alphaTest:.5,map:getBakedTexture('courtyard-inset',{colorSpace:T.SRGBColorSpace,anisotropy:4})??canvasMap(1536,512,insetBrick)});
   surfaces.set(courtyardInset,'brick');
   if(models.teaching)slab(-87,-77.5,58,11.75,0xffffff,.058,0,courtyardInset);
   else slab(-93,-79,49,17,0xffffff,.058,0,courtyardInset);
@@ -307,7 +315,7 @@ export function campus(scene,gate=null,models={}){
   lamp(-59.5,-23.75,-PI/2);
   entranceDisplay(k,g,tree,tar,!!models.gate);
   streetDetails(k,g,tree,surfaces);
-  const seatRooms=[],setNight=buildings(k,g,seatRooms,trees,models);
+  const seatRooms=[],classroomGroups=[],setNight=buildings(k,g,seatRooms,trees,models,classroomGroups);
   // White stone flag platform and a flag cut from a single curved cloth surface.
   const pole=-162;
   block(-96,-218.4,12,1.37);block(0,-192.4,11,1.55);
@@ -501,6 +509,7 @@ export function campus(scene,gate=null,models={}){
     if(j%2===0&&!approachReserved(-163.7,z,2))g.bench(-163.7,z,PI/2);
   }
   // The green belt and the surrounding streets fade into the horizon.
+  k.setZone('outer');
   const distantCrown=new T.DodecahedronGeometry(1),distantMat=new T.MeshLambertMaterial();
   for(let i=0;i<850;i++){
     let x=-580+rand()*1120,z=rand()>.5?northWall-6-rand()*27:40+rand()*17;
@@ -526,8 +535,15 @@ export function campus(scene,gate=null,models={}){
   for(const x of [-367,375])slab(x,-150,24,1280,0x6c7378,.002);
   for(const z of [northWall-70,112])slab(0,z,1690,25,0x6c7378,.004);
   town(k);
+  k.setZone('');
   finishPavements(k,surfaces);
   g.finish();k.finish();
+  // Freeze static scene matrices once after initial world-matrix update.
+  scene.updateMatrixWorld(true);
+  for(const child of scene.children){
+    if(child===flag)continue;
+    child.traverse(o=>{if(o.matrixAutoUpdate){o.updateMatrix();o.matrixAutoUpdate=false}});
+  }
   const grid=new Map();
   for(const rect of k.obstacles){
     const [x0,x1,z0,z1]=rect;
@@ -568,7 +584,24 @@ export function campus(scene,gate=null,models={}){
       m.emissiveIntensity=.43;
     }
   }
-  return {wave,walkHeight,seatRooms,night,clear:(x,z)=>obstacleHeight(x,z)===0,obstacleHeight,plans:k.plans};
+  let classroomModel=models.classroom?.isObject3D?models.classroom:null;
+  let lastCamX=NaN,lastCamY=NaN,lastCamZ=NaN;
+  function attachClassroomModel(model){
+    if(!model||classroomModel)return;
+    classroomModel=model;
+    model.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false});
+    scene.add(model);
+    if(Number.isFinite(lastCamX))setVisibility(lastCamX,lastCamY,lastCamZ);
+  }
+  function setVisibility(cx,cy,cz){
+    lastCamX=cx;lastCamY=cy;lastCamZ=cz;
+    for(const room of classroomGroups){
+      const near=cy<24&&cx>room.x0&&cx<room.x1&&cz>room.z0&&cz<room.z1;
+      room.group.visible=near;
+      if(room.special&&classroomModel)classroomModel.visible=near;
+    }
+  }
+  return {wave,walkHeight,seatRooms,night,clear:(x,z)=>obstacleHeight(x,z)===0,obstacleHeight,plans:k.plans,obstacles:k.obstacles,attachClassroomModel,setVisibility};
 }
 
 function town({box,panel}){

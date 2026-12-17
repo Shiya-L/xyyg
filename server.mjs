@@ -1,10 +1,26 @@
 import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
-import {randomInt, randomUUID} from 'node:crypto';
+import {readFile, stat} from 'node:fs/promises';
+import {createHash, randomInt, randomUUID} from 'node:crypto';
+import {extname, resolve, sep} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {WebSocket, WebSocketServer} from 'ws';
 
 const alphabet='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const codePattern=/^[2-9A-HJ-NP-Z]{6}$/;
+const MIME={
+  '.html':'text/html; charset=utf-8',
+  '.js':'text/javascript; charset=utf-8',
+  '.css':'text/css; charset=utf-8',
+  '.glb':'model/gltf-binary',
+  '.webp':'image/webp',
+  '.png':'image/png',
+  '.jpg':'image/jpeg',
+  '.svg':'image/svg+xml',
+  '.json':'application/json; charset=utf-8',
+  '.wasm':'application/wasm',
+};
+const PRECOMPRESSED_EXT=new Set(['.html','.js','.css','.glb','.json','.svg','.wasm']);
+
 function safeName(value){
   if(typeof value!=='string')return '';
   return [...value.replace(/[\p{C}\p{Zl}\p{Zp}]/gu,'').trim()].slice(0,16).join('');
@@ -50,15 +66,77 @@ export function readSettings(env, {strict=false}={}){
   return settings;
 }
 
+function toFsPath(value){
+  if(value instanceof URL)return fileURLToPath(value);
+  return resolve(String(value));
+}
+
 export function createCampusServer(options={}){
-  const {asset=new URL('./index.html',import.meta.url),maxClients,maxRooms,maxPeers,
+  const {root=new URL('./dist',import.meta.url),maxClients,maxRooms,maxPeers,
     resumeMs,heartbeatMs,chatIntervalMs,syncHz}={...readSettings({}),...options};
+  const rootDir=toFsPath(root);
+  const assetsDir=resolve(rootDir,'assets');
+  const fileCache=new Map();
+
+  async function loadStatic(filePath){
+    const info=await stat(filePath);
+    if(!info.isFile())return null;
+    const prev=fileCache.get(filePath);
+    if(prev&&prev.mtimeMs===info.mtimeMs&&prev.size===info.size)return prev;
+    const raw=await readFile(filePath);
+    const etag='"'+createHash('sha256').update(raw).digest('base64url').slice(0,22)+'"';
+    const ext=extname(filePath).toLowerCase();
+    let gz=null,br=null;
+    if(PRECOMPRESSED_EXT.has(ext)){
+      try{gz=await readFile(filePath+'.gz')}catch{}
+      try{br=await readFile(filePath+'.br')}catch{}
+    }
+    const entry={mtimeMs:info.mtimeMs,size:info.size,raw,gz,br,etag,
+      type:MIME[ext]||'application/octet-stream'};
+    fileCache.set(filePath,entry);
+    return entry;
+  }
+
+  async function serveStatic(req,res,filePath,immutable){
+    let entry;
+    try{entry=await loadStatic(filePath)}catch{entry=null}
+    if(!entry){
+      if(!immutable){
+        res.writeHead(503,{'Content-Type':'text/plain; charset=utf-8'}).end('请先在项目目录运行 npm run build。');
+      }else res.writeHead(404).end();
+      return;
+    }
+    const accept=String(req.headers['accept-encoding']||'');
+    let body=entry.raw,encoding='';
+    if(entry.br&&/\bbr\b/i.test(accept)){body=entry.br;encoding='br'}
+    else if(entry.gz&&/\bgzip\b/i.test(accept)){body=entry.gz;encoding='gzip'}
+    const etag=encoding?entry.etag.slice(0,-1)+'-'+encoding+'"':entry.etag;
+    const headers={
+      'Content-Type':entry.type,
+      'ETag':etag,
+      'Cache-Control':immutable?'public, max-age=31536000, immutable':'no-cache',
+      'X-Content-Type-Options':'nosniff',
+      'Referrer-Policy':'same-origin',
+    };
+    if(entry.gz||entry.br)headers['Vary']='Accept-Encoding';
+    if(encoding)headers['Content-Encoding']=encoding;
+    const inm=req.headers['if-none-match'];
+    if(inm&&inm.split(',').map(s=>s.trim()).includes(etag)){
+      res.writeHead(304,headers).end();
+      return;
+    }
+    headers['Content-Length']=body.length;
+    res.writeHead(200,headers);
+    res.end(req.method==='HEAD'?undefined:body);
+  }
+
   const rooms=new Map();
   let occupiedSlots=0;
   let closing=false;
   const server=createServer(async(req,res)=>{
     if(!['GET','HEAD'].includes(req.method)){res.writeHead(405,{Allow:'GET, HEAD'}).end();return}
-    if(req.url==='/health'){
+    const pathname=req.url?.split('?')[0]??'';
+    if(pathname==='/health'){
       const address=req.socket.remoteAddress;
       const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(address);
       if(!local || !/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(req.headers.host) ||
@@ -78,22 +156,31 @@ export function createCampusServer(options={}){
       res.end(req.method==='HEAD'?undefined:JSON.stringify(stats));
       return;
     }
-    if(!['/','/index.html'].includes(req.url?.split('?')[0])){res.writeHead(404).end();return}
-    try{
-      const html=await readFile(asset);
-      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Length':html.length,
-        'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin'});
-      res.end(req.method==='HEAD'?undefined:html);
-    }catch{
-      res.writeHead(503,{'Content-Type':'text/plain; charset=utf-8'}).end('请先在项目目录运行 npm run build。');
+    if(pathname==='/'||pathname==='/index.html'){
+      await serveStatic(req,res,resolve(rootDir,'index.html'),false);
+      return;
     }
+    if(pathname.startsWith('/assets/')){
+      let decoded;
+      try{decoded=decodeURIComponent(pathname.slice('/assets/'.length))}catch{res.writeHead(400).end();return}
+      if(!decoded||decoded.includes('\0')||decoded.endsWith('.gz')||decoded.endsWith('.br')){
+        res.writeHead(404).end();return;
+      }
+      const target=resolve(assetsDir,decoded);
+      if(!target.startsWith(assetsDir+sep)){res.writeHead(404).end();return}
+      await serveStatic(req,res,target,true);
+      return;
+    }
+    res.writeHead(404).end();
   });
   const ws=new WebSocketServer({noServer:true, maxPayload:1024, perMessageDeflate:false});
-  const send=(socket,p)=>{if(socket.readyState===WebSocket.OPEN&&socket.bufferedAmount<32768)socket.send(JSON.stringify(p))};
+  const sendRaw=(socket,raw)=>{if(socket.readyState===WebSocket.OPEN&&socket.bufferedAmount<32768)socket.send(raw)};
+  const send=(socket,p)=>sendRaw(socket,JSON.stringify(p));
   const fail=(socket,message)=>send(socket,{type:'error',message});
   function fan(room,message,except){
+    const raw=JSON.stringify(message);
     for(const {socket} of room.players.values()){
-      if(socket && socket!==except)send(socket,message);
+      if(socket && socket!==except)sendRaw(socket,raw);
     }
   }
   function leave(socket,code){

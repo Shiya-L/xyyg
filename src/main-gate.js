@@ -1,13 +1,12 @@
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import gateBytes from './assets/main-gate.glb';
+import {MODELS} from './asset-manifest.js';
+import {loadGlb} from './gltf-loader.js';
 
-// Keep the old south gate usable on older browsers, and for side-by-side checks.
-export async function loadMainGate(){
-  if(new URLSearchParams(location.search).get('gate')==='legacy'||!globalThis.DecompressionStream)return null;
+// Keep the old south gate usable for side-by-side checks (?gate=legacy).
+export async function loadMainGate(onProgress){
+  const url=MODELS['main-gate'];
+  if(!url||new URLSearchParams(location.search).get('gate')==='legacy')return null;
   try{
-    const stream=new Blob([gateBytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-    const bytes=await new Response(stream).arrayBuffer();
-    const {scene}=await new GLTFLoader().parseAsync(bytes,'');
+    const {scene}=await loadGlb(url,onProgress);
     if(!scene.getObjectByName('AR_MainGate_NameFront_LOD0'))throw new Error('missing name wall');
     scene.name='南正门 · Blender';
     scene.traverse(obj=>{

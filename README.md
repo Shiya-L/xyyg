@@ -4,7 +4,6 @@
 
 | 想做什么 | 从这里开始 |
 | --- | --- |
-| 离线漫游 | 下载 [index.html](index.html)，用支持 WebGL 2 的 Chrome 或 Edge 打开 |
 | 本机开发、局域网或内网穿透联机 | [本地运行](#本地运行) |
 | 在 Ubuntu 上线 xyyg.online | [首次部署](deploy/README.md#首次部署) |
 | 发布新版或恢复上一版 | [更新部署](deploy/README.md#更新部署) · [回滚版本](deploy/README.md#回滚版本) |
@@ -39,7 +38,7 @@ npm start
 
 - **局域网**　在可信网络改用 `npm start -- --lan`，其他设备访问 `http://主机局域网IP:52150/`。
 - **内网穿透**　在同一台电脑上把隧道指向 `http://127.0.0.1:52150`，保留外部域名的 `Host` 和 `/play` 路径，启用 WebSocket 转发。用外网地址打开页面后再复制邀请链接。
-- **预览已有成品**　`npm run start:server` 直接读取现有的 `index.html`。手动启动读取当前进程环境变量，默认监听 `127.0.0.1:52150`。同一端口只能启动一个实例。
+- **预览已有成品**　`npm run start:server` 直接读取现有的 `dist/` 目录。手动启动读取当前进程环境变量，默认监听 `127.0.0.1:52150`。同一端口只能启动一个实例。
 - **生产服务器**　按 [Ubuntu 部署手册](deploy/README.md) 使用 Nginx 和 systemd。服务器无需内网穿透，也无需手动运行 npm 启动命令。
 
 ## 联机玩法
@@ -58,10 +57,10 @@ npm start
 | 命令 | 用途 |
 | --- | --- |
 | `npm test` | 检查场景通行、鼠标视角、飞行和多人联机 |
-| `npm run build` | 构建根目录 `index.html` 和本地副本 `成品/新野一高·校园漫游.html` |
+| `npm run build` | 构建 `dist/`（ESM 拆包、Meshopt/WebP 模型压缩、预烘焙静态贴图与 `.gz`/`.br` 预压缩） |
 | `npm run release` | 构建、测试并打包到 `output/xyyg-server.tar.gz`，打印 SHA-256 摘要。需要 `tar` |
 
-- [src/](src/) 中的场景、角色、交互和样式由 [build.mjs](build.mjs) 打包。修改场景后运行测试和构建，检查并提交根目录的 `index.html`。只改文档时无需重建。
+- [src/](src/) 中的场景、角色、交互和样式由 [build.mjs](build.mjs) 打包到 `dist/`（不再提交单文件 `index.html`）。修改场景后运行构建和测试。只改文档时无需重建。
 - [serve.mjs](serve.mjs) 负责启动和校验配置，[server.mjs](server.mjs) 管理连接与房间，[src/multiplayer.js](src/multiplayer.js) 实现浏览器联机。
 - [照片定位笔记](照片定位笔记.md) 记录建模依据和不确定项，[AGENTS.md](AGENTS.md) 说明建模协作流程。实拍原片、缩略图、地图切片和试验模型留在本地。Three.js 与项目技能参考文件各自保留上游许可证。
 - [.gitignore](.gitignore) 排除本地依赖、构建副本、发布包、实际环境配置、证书和私钥。保留 `package-lock.json`、部署脚本及 `deploy/xyyg.env.example`。

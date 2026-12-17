@@ -1,6 +1,7 @@
 import {furnish19} from './class19.js';
 import * as T from 'three';
 import { kit, canvasMap, v, PI } from './kit.js';
+import { getBakedTexture } from './baked.js';
 
 // Illustrative interior. The origin is the middle of the front wall at floor
 // level. Rows run along +X and the entrance corridor is on the negative Z side.
@@ -210,7 +211,9 @@ export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=
   const cyl = (x,y,z,r,h,col) => k.push(tube,matte,x,y,z,r,h,r,col,0,false);
   const print = (x,y,z,w,h,yaw,pw,ph,draw) => k.panel(x,y,z,w,h,yaw,
     new T.MeshBasicMaterial({map:canvasMap(pw,ph,draw), alphaTest:.5}));
-  k.slab(6,0,12,11.5,0xffffff,.002,0,new T.MeshBasicMaterial({map:canvasMap(1152,1104,c=>floorTexture(c,arrange,useModel))}));
+  const floorKey = special ? (useModel ? 'floor-class19-model' : 'floor-class19-legacy') : 'floor-room';
+  const floorMap = getBakedTexture(floorKey, {colorSpace: T.SRGBColorSpace, anisotropy: 4}) ?? canvasMap(1152,1104,c=>floorTexture(c,arrange,useModel));
+  k.slab(6,0,12,11.5,0xffffff,.002,0,new T.MeshBasicMaterial({map:floorMap}));
   k.box(6,H-.044,0,12,.088,11.5,0xeee9db);
   box(6,H-.095,0,11.94,.024,11.43,0xfff9ec);
   for (const x of [2.15,6,9.85]) box(x,3.52,0,.24,.17,11.36,walls);
@@ -433,5 +436,7 @@ export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=
     }
   }
   k.finish();
+  group.updateMatrix();
+  group.matrixAutoUpdate = false;
   return group;
 }
