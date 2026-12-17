@@ -2,9 +2,9 @@ import * as T from 'three';
 import {PI,v,canvasMap} from './kit.js';
 import gateBlocks from './assets/main-gate.bounds.json' with {type:'json'};
 
-export function entrance(k,model=null){
-  if(model){
-    k.scene.add(model);
+export function entrance(k,model=null,pendingGate=false){
+  if(model||pendingGate){
+    if(model)k.scene.add(model);
     for(const bounds of gateBlocks)k.block(...bounds);
     k.mark(0,0,17.85,1.35,'red');
     k.shadow(0,.06,26,5.66);

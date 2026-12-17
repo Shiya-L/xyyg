@@ -1,14 +1,14 @@
 import * as T from 'three';
 import {creativeFlightPose} from './walker.js';
 import {SEATED_HIP} from './seating.js';
-import {MODELS} from './asset-manifest.js';
+import {MODELS,MODEL_SIZES} from './asset-manifest.js';
 import {loadGlb} from './gltf-loader.js';
 
 export async function loadTafi(scene){
   const url=MODELS['tafi-v7'];
   if(!url)return null;
   try{
-    const {scene:model}=await loadGlb(url);
+    const {scene:model}=await loadGlb(url,undefined,MODEL_SIZES['tafi-v7']||0);
     return createTafi(scene,model);
   }catch(err){
     console.warn('Tafi V7 unavailable; keeping other characters playable.',err);

@@ -12,7 +12,7 @@ export function seed(n){
 // One repeating data map: fine exposed grains, ~8 cm patches, broad mottling.
 // Wrap every octave across the edges, otherwise a seam shows in the plaza.
 function stoneField(){
-  const baked=getBakedTexture('stone-field',{colorSpace:T.NoColorSpace,repeat:true,anisotropy:4});
+  const baked=getBakedTexture('stone-field',{colorSpace:T.NoColorSpace,repeat:true,anisotropy:4,fallbackColor:'#808080'});
   if(baked)return baked;
   const r=seed(86214);
   const texture=canvasMap(512,512,(c,w,h)=>{
@@ -53,7 +53,7 @@ function spot(c,x,z,w,h,power){
 // No render target or screen-space full-screen filter; a single texture
 // lookup ties the planters/trees/steps/columns to the road underneath.
 function footMap(k){
-  const baked=getBakedTexture('foot-ao',{colorSpace:T.NoColorSpace,anisotropy:2});
+  const baked=getBakedTexture('foot-ao',{colorSpace:T.NoColorSpace,anisotropy:2,fallbackColor:'#ffffff'});
   if(baked)return baked;
   const tex=canvasMap(2048,1024,(c,w,h)=>{
     c.fillStyle='#fff';c.fillRect(0,0,w,h);

@@ -1,5 +1,5 @@
 import {finishPavements, asphalt, insetBrick, seed} from './pavement.js';
-import {northWall,eastGate,courtGate} from './site-plan.js';
+import {northWall,eastGate,courtGate,entryDisplay} from './site-plan.js';
 import {streetDetails} from './street-details.js';
 import {entranceDisplay} from './entrance-display.js';
 import {entrance,sage,courtyard} from './landmarks.js';
@@ -66,6 +66,10 @@ function groundMaterial(size,lines=0,grass=false,bakedKey=''){
   return mat;
 }
 export function campus(scene,gate=null,models={}){
+  const pending=models.pending||{};
+  const hasTeaching=!!(models.teaching||pending.teaching);
+  const hasSport=!!(models.sport||pending.sport);
+  const hasGate=!!(models.gate||pending.gate);
   // Local components are placed by the building; no duplicate at world zero.
   for(const [name,zone] of Object.entries(models))if(name!=='chongliPlinth'&&zone?.isObject3D)scene.add(zone);
   const k=kit(scene),g=createGarden(scene),trees=courtyardTrees(k,g);
@@ -88,7 +92,7 @@ export function campus(scene,gate=null,models={}){
   function tree(x,z,h=9,kind='broad',solid=true){
     if(approachReserved(x,z,1.3)||x>=-170&&x<=-154&&Math.abs(z-courtGate)<3)return;
     // Keep the photographed approach to the new ramp and mural clear.
-    if(models.teaching&&x===-51&&Math.abs(z+93)<.1)return;
+    if(hasTeaching&&x===-51&&Math.abs(z+93)<.1)return;
     if(x===-51&&z< -133&&z> -192)return trees.plant(x,z,z,h*.73,false);
     g.tree(x,z,h,kind);
     if(z===-70||z===-88.95||z===-90){
@@ -139,7 +143,7 @@ export function campus(scene,gate=null,models={}){
   // Sports markings match the actual scene: one oval and its northern hard courts.
   mark(-217.5,-98,94,178,'field');
   mark(-220,-226,102,59,'court');
-  buildSports(scene,block,mark,!!models.sport,surfaces);
+  buildSports(scene,block,mark,hasSport,surfaces);
   // The strip is identified on aerials and DS14, not a second sports ground.
   // Position-based variation avoids displacing the established east half.
   for(let i=0;i<17;i++)tree(-266.5+i*5.74,-193.1+.49*Math.sin(i*5.6),7.1+(Math.sin(i*3.6)+1)*1.3);
@@ -150,12 +154,12 @@ export function campus(scene,gate=null,models={}){
   for(let j=0;j<3;j++)tree(-152,-26+6*j,7+j*.7);
   walk(-96,-78,86,33,0xeddac8);
   // Brick inset framed by a pale concrete apron and narrow planting strips.
-  const courtyardInset=new T.MeshLambertMaterial({alphaTest:.5,map:getBakedTexture('courtyard-inset',{colorSpace:T.SRGBColorSpace,anisotropy:4})??canvasMap(1536,512,insetBrick)});
+  const courtyardInset=new T.MeshLambertMaterial({alphaTest:.5,map:getBakedTexture('courtyard-inset',{colorSpace:T.SRGBColorSpace,anisotropy:4,fallbackColor:'transparent'})??canvasMap(1536,512,insetBrick)});
   surfaces.set(courtyardInset,'brick');
-  if(models.teaching)slab(-87,-77.5,58,11.75,0xffffff,.058,0,courtyardInset);
+  if(hasTeaching)slab(-87,-77.5,58,11.75,0xffffff,.058,0,courtyardInset);
   else slab(-93,-79,49,17,0xffffff,.058,0,courtyardInset);
   for(const side of [-1,1])for(let i=0;i<8;i++){
-    const x=-125+i*8.65,z=models.teaching?(side<0?-88.95:-66.35):-79+side*12.65;
+    const x=-125+i*8.65,z=hasTeaching?(side<0?-88.95:-66.35):-79+side*12.65;
     slab(x,z,5.15,1.38,0x898578,.067);
     slab(x,z,4.84,1.11,0x655644,.073);
     if(i%2===0)g.hedge(x,z,3.9,.82,.42);
@@ -183,7 +187,7 @@ export function campus(scene,gate=null,models={}){
   zebra(176,-125);zebra(146,-38,false);
   walk(146,-32,46,6,0xcf9880,.058);
   walk(186,-125,11,60,0xd5a990,.058);
-  if(!models.sport)walk(-161,courtGate,15,4.9,0xc09278,.088);
+  if(!hasSport)walk(-161,courtGate,15,4.9,0xc09278,.088);
   for(let s of [-1,1]){
     for(let z of [-121,-45,-169,-136,-108])zebra(s*46,z);
     zebra(s*54,-121,false);zebra(s*35,-177.5,false);
@@ -297,7 +301,7 @@ export function campus(scene,gate=null,models={}){
     const eastZ=z===-110?-115.9:z;
     avenue(56,eastZ,164,eastZ,13,8.4);
   }
-  for(let z of [-46,-70,models.teaching?-88.95:-90])avenue(-125,z,-59,z,9,z===-46?6.8:4.6);
+  for(let z of [-46,-70,hasTeaching?-88.95:-90])avenue(-125,z,-59,z,9,z===-46?6.8:4.6);
   avenue(63,-46,139,-46,11,9);avenue(152,-46,163,-46,2,9);
   for(const [x,z] of [[-98,-163],[109,-164],[110,-204]]){
     for(let s of [-1,1])avenue(x-24,z+4.8*s,x+24,z+4.8*s,7,9.4);
@@ -313,7 +317,7 @@ export function campus(scene,gate=null,models={}){
     tree(x,z,h,'evergreen');
   }
   lamp(-59.5,-23.75,-PI/2);
-  entranceDisplay(k,g,tree,tar,!!models.gate);
+  entranceDisplay(k,g,tree,tar,hasGate);
   streetDetails(k,g,tree,surfaces);
   const seatRooms=[],classroomGroups=[],setNight=buildings(k,g,seatRooms,trees,models,classroomGroups);
   // White stone flag platform and a flag cut from a single curved cloth surface.
@@ -433,10 +437,10 @@ export function campus(scene,gate=null,models={}){
     }
     orb(x,7.24,z,.225,0xfff5d9,true);
   }
-  courtyard(k,tree,walk,grass,!!models.teaching);
+  courtyard(k,tree,walk,grass,hasTeaching);
   teachingCourt(k,grass,trees);
   sage(k);
-  entrance(k,gate);
+  entrance(k,gate,!!pending.mainGate);
   walk(0,-5,110,31,0xe2d8c6,.055);
   road(0,16,980,17);
   road(-294,-130,28,1180);
@@ -538,6 +542,50 @@ export function campus(scene,gate=null,models={}){
   k.setZone('');
   finishPavements(k,surfaces);
   g.finish();k.finish();
+  // Lightweight silhouette placeholders while Blender GLBs stream in progressively.
+  const placeholders=new Map();
+  function addPlaceholder(id,buildGroup){
+    const group=new T.Group();
+    group.name='占位 · '+id;
+    const matCache=new Map();
+    const mOf=hex=>{let m=matCache.get(hex);if(!m){m=new T.MeshLambertMaterial({color:hex});matCache.set(hex,m)}return m};
+    const pbox=(x,y,z,w,h,d,col,rotY=0)=>{
+      const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),mOf(col));
+      mesh.position.set(x,y,z);mesh.rotation.y=rotY;mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
+    };
+    const pdome=(x,y,z,r,col)=>{
+      const mesh=new T.Mesh(new T.SphereGeometry(r,16,10,0,2*PI,0,PI/2),mOf(col));
+      mesh.position.set(x,y,z);mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
+    };
+    buildGroup(pbox,pdome);
+    group.updateMatrixWorld(true);
+    group.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false});
+    scene.add(group);
+    placeholders.set(id,group);
+  }
+  if(!models.main&&pending.main)addPlaceholder('main',(b,dome)=>{
+    b(0,11.2,-202,85,22.4,18,0xedeae2);
+    b(0,23.5,-198.3,18,2.6,14,0xe5e0d5);
+    dome(0,24.8,-198.3,5.6,0xd4cab8);
+  });
+  if(!models.teaching&&pending.teaching)addPlaceholder('teaching',b=>{
+    b(-96,10.3,-99,84,20.6,11.5,0xc7644b);
+    b(-109,10.3,-57.75,58,20.6,11.5,0xc7644b);
+    b(-61,10.3,-57.75,14,20.6,11.5,0xc7644b);
+    b(-74,12.1,-57.75,12,17,11.5,0xc7644b);
+    b(-132.5,10.3,-78.4,10.6,20.6,29.8,0xc7644b);
+  });
+  if(!gate&&pending.mainGate)addPlaceholder('mainGate',b=>{
+    b(0,1.85,0,17.8,3.7,1.3,0x9d3b2f);
+    for(const s of [-1,1])b(s*23.2,2,0,9.2,4,7.8,0xeee5cc);
+  });
+  if(!models.gate&&pending.gate)addPlaceholder('gate',b=>{
+    const {x,z,yaw,width,depth,top}=entryDisplay;
+    b(x,(top+2.17)/2,z,width,top-2.17,depth,0x394347,yaw);
+  });
+  if(!models.sport&&pending.sport)addPlaceholder('sport',b=>{
+    b(-269,4.2,-92.5,6.2,8.4,26.5,0x8ea0a4);
+  });
   // Freeze static scene matrices once after initial world-matrix update.
   scene.updateMatrixWorld(true);
   for(const child of scene.children){
@@ -571,13 +619,20 @@ export function campus(scene,gate=null,models={}){
     return floor;
   }
   const litPanes=new Set();
-  for(const wing of [models.main,models.teaching]){
+  let nightOn=false;
+  function registerLitPanes(wing){
     wing?.traverse(obj=>{
       const m=obj.material;
-      if(m?.emissive&&/^(XY_Admin_(Curtain|GlassWarm)$|13 Glazing)/.test(m.name))litPanes.add(m);
+      if(m?.emissive&&/^(XY_Admin_(Curtain|GlassWarm)$|13 Glazing)/.test(m.name)){
+        litPanes.add(m);
+        if(nightOn){m.emissive.setHex(0xf6d293);m.emissiveIntensity=.43}
+      }
     });
   }
+  registerLitPanes(models.main);
+  registerLitPanes(models.teaching);
   function night(on){
+    nightOn=!!on;
     setNight(on);pools.opacity=on ? .62 : 0;
     for(const m of litPanes){
       m.emissive.setHex(on?0xf6d293:0);
@@ -586,12 +641,30 @@ export function campus(scene,gate=null,models={}){
   }
   let classroomModel=models.classroom?.isObject3D?models.classroom:null;
   let lastCamX=NaN,lastCamY=NaN,lastCamZ=NaN;
-  function attachClassroomModel(model){
-    if(!model||classroomModel)return;
-    classroomModel=model;
+  function disposePlaceholder(id){
+    const ph=placeholders.get(id);
+    if(!ph)return;
+    ph.removeFromParent();
+    const mats=new Set();
+    ph.traverse(o=>{
+      if(o.geometry)o.geometry.dispose();
+      if(o.material)mats.add(o.material);
+    });
+    for(const m of mats)m.dispose();
+    placeholders.delete(id);
+  }
+  function attachZoneModel(id,model){
+    if(!model)return false;
+    disposePlaceholder(id);
+    model.updateMatrixWorld(true);
     model.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false});
     scene.add(model);
-    if(Number.isFinite(lastCamX))setVisibility(lastCamX,lastCamY,lastCamZ);
+    if(id==='main'||id==='teaching')registerLitPanes(model);
+    if(id==='classroom'){
+      classroomModel=model;
+      if(Number.isFinite(lastCamX))setVisibility(lastCamX,lastCamY,lastCamZ);
+    }
+    return true;
   }
   function setVisibility(cx,cy,cz){
     lastCamX=cx;lastCamY=cy;lastCamZ=cz;
@@ -601,7 +674,7 @@ export function campus(scene,gate=null,models={}){
       if(room.special&&classroomModel)classroomModel.visible=near;
     }
   }
-  return {wave,walkHeight,seatRooms,night,clear:(x,z)=>obstacleHeight(x,z)===0,obstacleHeight,plans:k.plans,obstacles:k.obstacles,attachClassroomModel,setVisibility};
+  return {wave,walkHeight,seatRooms,night,clear:(x,z)=>obstacleHeight(x,z)===0,obstacleHeight,plans:k.plans,obstacles:k.obstacles,attachZoneModel,attachClassroomModel:m=>attachZoneModel('classroom',m),setVisibility};
 }
 
 function town({box,panel}){

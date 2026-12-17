@@ -9,7 +9,7 @@ import {MeshoptEncoder} from 'meshoptimizer';
 import sharp from 'sharp';
 import {lightMesh} from '../blender/assembly/ambient.mjs';
 
-const PIPELINE_VERSION = 'v2-meshopt-webp-join';
+const PIPELINE_VERSION = 'v3-meshopt-webp80-join';
 const CACHE_DIR = resolve('.cache/build/models');
 
 export const MODEL_SPECS = [
@@ -90,13 +90,15 @@ async function optimizeSingle(spec, io) {
     transforms.push(weld({tolerance: 1e-4}));
   }
 
-  // Convert embedded PNG/JPEG textures to high-quality WebP (EXT_texture_webp).
+  // Convert embedded PNG/JPEG textures to compact WebP (EXT_texture_webp),
+  // capping oversized textures at 1024px to stay fast on 1 Mbps links.
   if (doc.getRoot().listTextures().length > 0) {
     transforms.push(
       textureCompress({
         encoder: sharp,
         targetFormat: 'webp',
-        quality: 92,
+        resize: [1024, 1024],
+        quality: 80,
       }),
     );
   }
@@ -150,6 +152,7 @@ export async function buildModels(distAssetsDir) {
   await mkdir(modelsDir, {recursive: true});
 
   const manifest = {};
+  const sizes = {};
   const stats = [];
   for (const spec of MODEL_SPECS) {
     const res = await optimizeSingle(spec, io);
@@ -162,6 +165,7 @@ export async function buildModels(distAssetsDir) {
       writeFile(`${outPath}.br`, res.br),
     ]);
     manifest[spec.id] = `assets/models/${fileName}`;
+    sizes[spec.id] = res.glb.length;
     stats.push({
       id: spec.id,
       rawKB: Math.round(res.rawBytes / 1024),
@@ -171,7 +175,7 @@ export async function buildModels(distAssetsDir) {
       cached: res.cached,
     });
   }
-  return {manifest, stats};
+  return {manifest, sizes, stats};
 }
 
 if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, '/')}`) {

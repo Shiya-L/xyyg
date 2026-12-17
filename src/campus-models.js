@@ -1,19 +1,28 @@
-import {MODELS} from './asset-manifest.js';
+import {MODELS,MODEL_SIZES} from './asset-manifest.js';
 import {loadGlb} from './gltf-loader.js';
 
-const zones={
-  gate:'门内大屏与读报栏',main:'行政楼',teaching:'六号楼与七号楼',
-  sport:'运动区设施',classroom:'十九班内景',chongliPlinth:'崇礼楼南廊石柱脚'
+export const ZONE_LABELS={
+  main:'行政楼',teaching:'六号楼与七号楼',mainGate:'南正门',
+  sport:'运动区设施',gate:'门内大屏与读报栏',classroom:'十九班内景',
+  chongliPlinth:'崇礼楼南廊石柱脚'
 };
-const coreIds=['gate','main','teaching','sport','chongliPlinth'];
-const modelKey=id=>id==='chongliPlinth'?'chongli-plinth':id;
+const modelKey=id=>id==='chongliPlinth'?'chongli-plinth':id==='mainGate'?'main-gate':id;
 
-async function loadZone(id,onProgress){
-  const url=MODELS[modelKey(id)];
+export function isLegacyModels(){
+  return new URLSearchParams(location.search).get('models')==='legacy';
+}
+
+export function hasModelZone(id){
+  return !isLegacyModels()&&!!MODELS[modelKey(id)];
+}
+
+async function fetchZone(id,onProgress){
+  const key=modelKey(id);
+  const url=MODELS[key];
   if(!url)return null;
-  const {scene}=await loadGlb(url,onProgress);
+  const {scene}=await loadGlb(url,onProgress,MODEL_SIZES[key]||0);
   if(!scene.getObjectByProperty('isMesh',true))throw Error('空模型');
-  scene.name='实景 · '+zones[id];
+  scene.name='实景 · '+(ZONE_LABELS[id]||id);
   scene.traverse(o=>{
     if(!o.isMesh)return;
     const m=o.material;
@@ -32,33 +41,23 @@ async function loadZone(id,onProgress){
   return scene;
 }
 
-export function isLegacyModels(){
-  return new URLSearchParams(location.search).get('models')==='legacy';
-}
-
-export async function loadCoreCampusModels(onZoneProgress){
-  // A failed asset should not remove the other buildings, or stop walking.
-  if(isLegacyModels())return {};
-  const entries=await Promise.all(coreIds.map(async id=>{
-    try{
-      return [id,await loadZone(id,onZoneProgress?(l,t)=>onZoneProgress(id,l,t):undefined)];
-    }catch(e){
-      console.warn(zones[id]+'：使用简化模型',e);
-      return [id,null];
-    }
-  }));
-  return Object.fromEntries(entries.filter(([,scene])=>scene));
-}
-
-let classroomPromise=null;
-export function loadClassroomModel(){
-  if(isLegacyModels()||!MODELS.classroom)return Promise.resolve(null);
-  if(!classroomPromise){
-    classroomPromise=loadZone('classroom').catch(e=>{
-      console.warn(zones.classroom+'：加载失败',e);
-      classroomPromise=null;
+const zonePromises=new Map();
+export function loadCampusZone(id,onProgress){
+  if(!hasModelZone(id))return Promise.resolve(null);
+  if(!zonePromises.has(id)){
+    zonePromises.set(id,fetchZone(id,onProgress).catch(e=>{
+      console.warn((ZONE_LABELS[id]||id)+'：加载失败',e);
+      zonePromises.delete(id);
       return null;
-    });
+    }));
   }
-  return classroomPromise;
+  return zonePromises.get(id);
+}
+
+export function loadPlinthModel(){
+  return loadCampusZone('chongliPlinth');
+}
+
+export function loadClassroomModel(onProgress){
+  return loadCampusZone('classroom',onProgress);
 }

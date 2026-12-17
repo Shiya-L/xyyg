@@ -54,6 +54,8 @@ button.glass:hover,.which button:hover,.modes button:hover{background:#294852e3}
 #mini i svg{width:12px;height:12px}
 #mini:hover{transform:translateY(-3px)}
 #toast{z-index:5;position:fixed;top:16%;left:50%;transform:translateX(-50%);opacity:0;pointer-events:none;transition:opacity .25s;background:#10272ed9;padding:10px 19px;border-radius:24px;white-space:nowrap}
+#stream-status{z-index:4;position:fixed;top:calc(clamp(22px,3.8vh,50px) + 56px);left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:20px;font-size:12px;letter-spacing:.04em;color:#fff8e6;pointer-events:none;white-space:nowrap}
+#stream-status[hidden]{display:none}
 dialog{border:none;border-radius:25px;padding:32px;background:#fffcf5;color:#163c39;width:min(92vw,940px);box-shadow:0 20px 80px #193a404d}
 dialog::backdrop{background:#0c1e26a8;backdrop-filter:blur(6px)}
 .dialogClose{position:absolute;right:22px;top:20px;background:#e4ece7;width:35px;height:35px}

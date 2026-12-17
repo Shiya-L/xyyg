@@ -212,7 +212,7 @@ export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=
   const print = (x,y,z,w,h,yaw,pw,ph,draw) => k.panel(x,y,z,w,h,yaw,
     new T.MeshBasicMaterial({map:canvasMap(pw,ph,draw), alphaTest:.5}));
   const floorKey = special ? (useModel ? 'floor-class19-model' : 'floor-class19-legacy') : 'floor-room';
-  const floorMap = getBakedTexture(floorKey, {colorSpace: T.SRGBColorSpace, anisotropy: 4}) ?? canvasMap(1152,1104,c=>floorTexture(c,arrange,useModel));
+  const floorMap = getBakedTexture(floorKey, {colorSpace: T.SRGBColorSpace, anisotropy: 4, fallbackColor: '#dcd8c9', defer: true}) ?? canvasMap(1152,1104,c=>floorTexture(c,arrange,useModel));
   k.slab(6,0,12,11.5,0xffffff,.002,0,new T.MeshBasicMaterial({map:floorMap}));
   k.box(6,H-.044,0,12,.088,11.5,0xeee9db);
   box(6,H-.095,0,11.94,.024,11.43,0xfff9ec);

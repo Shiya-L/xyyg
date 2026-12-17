@@ -83,7 +83,7 @@ export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[])
         B((l+r)/2-x,H/2,0,r-l,H,d,paint);lock((l+r)/2-x,0,r-l,d);
       }
       B(0,(h+H)/2,0,len,h-H,d,paint);
-      const roomGroup=buildClassroom(scene,block,start,z,d,special,k.walkSurfaces,seatRooms,!!(models.classroom||models.classroomPending));
+      const roomGroup=buildClassroom(scene,block,start,z,d,special,k.walkSurfaces,seatRooms,!!(models.classroom||models.pending?.classroom));
       classroomGroups.push({group:roomGroup,special,x0:start-20,x1:start+32,z0:z-24,z1:z+24});
     }else {B(0,h/2,0,len,h,d,paint);lock(0,0,len,d)}
     B(0,classroom ? .079 : .115,m,len+.3,.12,depth+.36,cement);
@@ -361,7 +361,7 @@ export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[])
     box(0,.65,-188.96,23,1.29,2.75,0xbec1bc);
   }
   function main(){
-    if(models.main){
+    if(models.main||models.pending?.main){
       mark(0,-202,85,18);shadow(0,-202,85*1.35,18*2.2);
       block(0,-202,85,18);
       for(const s of [-1,1])block(s*3.95,-184.45,1.46,3.55,1.95);
@@ -379,7 +379,7 @@ export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[])
   main();
 
   // West: a U-shaped red block, the older white courtyard and the library.
-  if(models.teaching){
+  if(models.teaching||models.pending?.teaching){
     // Looking west: #7 on the right has its gallery towards the yard.
     // Both galleries face +Z; keep the interactive demo room open on -Z.
     for(const z of [-57.75,-99]){
@@ -388,7 +388,8 @@ export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[])
       else {
         block(-109,z,58,11.5,20.65);
         block(-61,z,14,11.5,20.65);
-        buildClassroom(scene,block,-80,z,11.5,false,k.walkSurfaces,seatRooms);
+        const redRoom=buildClassroom(scene,block,-80,z,11.5,false,k.walkSurfaces,seatRooms);
+        classroomGroups.push({group:redRoom,special:false,x0:-100,x1:-48,z0:z-24,z1:z+24});
       }
       for(let i=z===-99?3:0;i<=18;i++)block(-137.7+i*83.4/18,z+8.05,.53,.56,20.6);
     }

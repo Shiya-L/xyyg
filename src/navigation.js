@@ -1,5 +1,6 @@
 import {northWall,eastGate,halls,courtGate,entryDisplay} from './site-plan.js';
-import {getBakedImage} from './baked.js';
+import {TEXTURES} from './asset-manifest.js';
+import {getBakedImage,loadBakedImage} from './baked.js';
 const PI=Math.PI;
 // All coordinates are in metres. Looking toward -Z faces the domed building
 // from the plaza. The real campus axis points a little east of map north.
@@ -62,14 +63,15 @@ const shapes={
 export function icon(name){return '<svg viewBox="0 0 24 24" fill="'+(['pause','play'].includes(name)?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+shapes[name]+'"/></svg>'}
 export function maps(plans,small,large){
   const {x:left,z:top,w,d}=mapFrame;
-  const bakedLarge=getBakedImage('map-large'),bakedSmall=getBakedImage('map-small');
+  const hasBaked=typeof Image!=='undefined'&&!!TEXTURES['map-small'];
   const font='bold 9.6px "Microsoft YaHei",sans-serif';
-  let base=bakedLarge,smallBase=bakedSmall;
+  let base=hasBaked?getBakedImage('map-large'):null;
+  let smallBase=hasBaked?getBakedImage('map-small'):null;
   const measureCanvas=document.createElement('canvas');
   const mc=measureCanvas.getContext('2d');
   mc.font=font;
   const labels=titles.map(t=>t&&[...t,mc.measureText(t[2]).width+9]);
-  if(!base){
+  if(!hasBaked&&!base){
   base=document.createElement('canvas');
   base.width=w*3;base.height=d*3;
   const c=base.getContext('2d');
@@ -148,7 +150,16 @@ export function maps(plans,small,large){
   }
   function render(full,x,z,yaw,selected){
     const canvas=full?large:small,ctx=canvas.getContext('2d');
-    ctx.drawImage(full?base:(smallBase||base),0,0,canvas.width,canvas.height);
+    if(hasBaked){
+      if(!smallBase)smallBase=getBakedImage('map-small');
+      if(full&&!base){
+        base=getBakedImage('map-large');
+        if(!base)loadBakedImage('map-large');
+      }
+    }
+    const img=full?(base||smallBase):(smallBase||base);
+    if(img)ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    else{ctx.fillStyle='#e6ebde';ctx.fillRect(0,0,canvas.width,canvas.height)}
     ctx.save();ctx.scale(canvas.width/w,canvas.height/d);ctx.translate(-left,-top);
     if(full){
       ctx.textAlign='center';ctx.textBaseline='middle';

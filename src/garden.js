@@ -20,7 +20,7 @@ function randomAt(x, z) {
 // Tileable dappled shade and pairs of light/dark leaf marks. Mipmaps keep the
 // texture from shimmering when the camera climbs above the canopy.
 function leafMap() {
-  const baked = getBakedTexture('leaf-map', {colorSpace: THREE.NoColorSpace, repeat: true, anisotropy: 4, flipY: false});
+  const baked = getBakedTexture('leaf-map', {colorSpace: THREE.NoColorSpace, repeat: true, anisotropy: 4, flipY: false, fallbackColor: '#d0d0c8'});
   if (baked) {
     baked.magFilter = THREE.LinearFilter;
     baked.minFilter = THREE.LinearMipmapLinearFilter;

@@ -1,12 +1,15 @@
-import {MODELS} from './asset-manifest.js';
+import {MODELS,MODEL_SIZES} from './asset-manifest.js';
 import {loadGlb} from './gltf-loader.js';
+
+export function isLegacyGate(){
+  return !MODELS['main-gate']||new URLSearchParams(location.search).get('gate')==='legacy';
+}
 
 // Keep the old south gate usable for side-by-side checks (?gate=legacy).
 export async function loadMainGate(onProgress){
-  const url=MODELS['main-gate'];
-  if(!url||new URLSearchParams(location.search).get('gate')==='legacy')return null;
+  if(isLegacyGate())return null;
   try{
-    const {scene}=await loadGlb(url,onProgress);
+    const {scene}=await loadGlb(MODELS['main-gate'],onProgress,MODEL_SIZES['main-gate']||0);
     if(!scene.getObjectByName('AR_MainGate_NameFront_LOD0'))throw new Error('missing name wall');
     scene.name='南正门 · Blender';
     scene.traverse(obj=>{

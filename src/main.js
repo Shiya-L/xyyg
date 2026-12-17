@@ -1,10 +1,10 @@
 import * as T from 'three';
 import {v,PI} from './kit.js';
 import {campus} from './campus.js';
-import {loadMainGate} from './main-gate.js';
-import {loadCoreCampusModels,loadClassroomModel,isLegacyModels} from './campus-models.js';
-import {MODELS,TEXTURES} from './asset-manifest.js';
-import {preloadBakedTextures} from './baked.js';
+import {loadMainGate,isLegacyGate} from './main-gate.js';
+import {loadPlinthModel,loadCampusZone,loadClassroomModel,hasModelZone} from './campus-models.js';
+import {MODELS,MODEL_SIZES} from './asset-manifest.js';
+import {loadBakedImage,onBakedTextureReady} from './baked.js';
 import {makeWalker,cameraDistance,jumpHeight,JUMP_TIME} from './walker.js';
 import {SKIN_OPTIONS,normalizeSkin} from './walker-skins.js';
 import {lighting} from './light.js';
@@ -32,50 +32,105 @@ async function start(){
   document.querySelectorAll('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i));
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(47,1,.35,2100);
-  const progressBar=$('#loading .progress span'),loadingText=$('#loading p');
-  const progressMap=new Map();
-  let lastPct=0;
-  function reportProgress(key,loaded,total){
-    progressMap.set(key,[loaded,Math.max(loaded,total||1)]);
-    let sumL=0,sumT=0;
-    for(const [l,t] of progressMap.values()){sumL+=l;sumT+=t}
-    const pct=sumT?Math.min(98,Math.round(sumL/sumT*100)):0;
-    if(pct>lastPct){
-      lastPct=pct;
-      if(progressBar)progressBar.style.width=pct+'%';
-      if(loadingText)loadingText.textContent='正在加载校园模型… '+pct+'%';
-    }
-  }
+  const progressBar=$('#loading .progress span'),streamStatus=$('#stream-status');
   const initialClass19=location.hash==='#19';
-  const expectClassroom=!isLegacyModels()&&!!MODELS.classroom;
-  const p0Textures=Object.keys(TEXTURES).filter(k=>initialClass19||!k.startsWith('floor-class19-legacy'));
-  const [gate,models,initialClassroom]=await Promise.all([
-    loadMainGate((l,t)=>reportProgress('main-gate',l,t)),
-    loadCoreCampusModels((id,l,t)=>reportProgress(id,l,t)),
-    initialClass19&&expectClassroom?loadClassroomModel():Promise.resolve(null),
-    preloadBakedTextures(p0Textures),
+  const expectMainGate=!isLegacyGate();
+  const expectClassroom=hasModelZone('classroom');
+  const outdoorQueue=['main','teaching','mainGate','sport','gate'].filter(id=>id==='mainGate'?expectMainGate:hasModelZone(id));
+  const pending={};
+  for(const id of outdoorQueue)pending[id]=true;
+  if(expectClassroom)pending.classroom=true;
+  if(progressBar)progressBar.style.width='40%';
+  const [chongliPlinth]=await Promise.all([
+    loadPlinthModel(),
+    loadBakedImage('map-small'),
   ]);
   if(progressBar)progressBar.style.width='100%';
-  if(initialClassroom)models.classroom=initialClassroom;
-  else if(expectClassroom)models.classroomPending=true;
+  const models={pending};
+  if(chongliPlinth)models.chongliPlinth=chongliPlinth;
+  let gate=null;
   const world=campus(scene,gate,models);
-  const activeModelList=()=>Object.keys(models).filter(k=>k!=='chongliPlinth'&&k!=='classroomPending').join(',');
+  const activeModelList=()=>Object.keys(models).filter(k=>k!=='chongliPlinth'&&k!=='pending').join(',');
   canvas.dataset.models=activeModelList();
   canvas.dataset.chongliPlinth=models.chongliPlinth?'blender':'legacy';
-  canvas.dataset.gate=gate?'blender':'legacy';
-  let classroomRequested=!!initialClassroom;
+  canvas.dataset.gate=expectMainGate?'pending':'legacy';
+  const zoneProgress=new Map();
+  for(const id of outdoorQueue){
+    const key=id==='mainGate'?'main-gate':id;
+    zoneProgress.set(id,[0,MODEL_SIZES[key]||1]);
+  }
+  let outdoorDone=0;
+  function updateStreamBadge(){
+    if(!streamStatus||!outdoorQueue.length)return;
+    if(outdoorDone>=outdoorQueue.length){streamStatus.hidden=true;return}
+    let sumL=0,sumT=0;
+    for(const [l,t] of zoneProgress.values()){sumL+=l;sumT+=t}
+    const pct=sumT?Math.min(99,Math.round(sumL/sumT*100)):0;
+    streamStatus.hidden=false;
+    streamStatus.textContent='正在载入精细建筑 · '+outdoorDone+'/'+outdoorQueue.length+'（'+pct+'%）';
+  }
+  let classroomRequested=false;
   function ensureClassroom(){
+    loadBakedImage(expectClassroom?'floor-class19-model':'floor-class19-legacy');
     if(classroomRequested||!expectClassroom)return;
     classroomRequested=true;
     loadClassroomModel().then(model=>{
       if(!model)return;
       models.classroom=model;
-      delete models.classroomPending;
-      world.attachClassroomModel(model);
+      delete pending.classroom;
+      world.attachZoneModel('classroom',model);
       canvas.dataset.models=activeModelList();
       dirty=true;
     });
   }
+  const pendingOutdoor=outdoorQueue.slice();
+  const inFlightOutdoor=new Set();
+  const finishedOutdoor=new Set();
+  function finishOutdoorZone(id,model){
+    inFlightOutdoor.delete(id);
+    if(!finishedOutdoor.has(id)){
+      finishedOutdoor.add(id);
+      outdoorDone++;
+      const entry=zoneProgress.get(id);
+      if(entry)entry[0]=entry[1];
+    }
+    if(model){
+      if(id==='mainGate'){gate=model;canvas.dataset.gate='blender'}
+      else {models[id]=model;canvas.dataset.models=activeModelList()}
+      delete pending[id];
+      world.attachZoneModel(id,model);
+      renderer.shadowMap.needsUpdate=true;
+      dirty=true;
+    }
+    updateStreamBadge();
+    pumpOutdoorQueue();
+    if(outdoorDone>=outdoorQueue.length&&!classroomRequested&&expectClassroom){
+      if(globalThis.requestIdleCallback)requestIdleCallback(()=>ensureClassroom(),{timeout:2500});
+      else setTimeout(()=>ensureClassroom(),800);
+    }
+  }
+  function pumpOutdoorQueue(){
+    // Limit concurrency to 2 so priority zones finish rapidly even on 1 Mbps links.
+    while(inFlightOutdoor.size<2&&pendingOutdoor.length){
+      const id=pendingOutdoor.shift();
+      if(finishedOutdoor.has(id)||inFlightOutdoor.has(id))continue;
+      inFlightOutdoor.add(id);
+      const onProg=(l,t)=>{
+        const entry=zoneProgress.get(id);
+        if(entry){entry[0]=l;if(t)entry[1]=Math.max(entry[1],t)}
+        updateStreamBadge();
+      };
+      const job=id==='mainGate'?loadMainGate(onProg):loadCampusZone(id,onProg);
+      job.then(model=>finishOutdoorZone(id,model),()=>finishOutdoorZone(id,null));
+    }
+  }
+  function prioritizeZone(id){
+    if(finishedOutdoor.has(id)||inFlightOutdoor.has(id))return;
+    const idx=pendingOutdoor.indexOf(id);
+    if(idx>0){pendingOutdoor.splice(idx,1);pendingOutdoor.unshift(id)}
+    pumpOutdoorQueue();
+  }
+  if(initialClass19)ensureClassroom();
   const skinKey='xyyg-avatar-skin';
   let selectedSkin='classic';
   try{selectedSkin=normalizeSkin(localStorage.getItem(skinKey))}catch{}
@@ -127,7 +182,7 @@ async function start(){
   const groundRoof=(x,z)=>world.plans.some(p=>['building','red'].includes(p.kind)&&Math.abs(x-p.x)<p.w/2+.45&&Math.abs(z-p.z)<p.d/2+.45);
   function flightFloor(x,z){
     if(x< -273||x>301||z<northWall+3||z>19)return Infinity;
-    const roof=mainRoofHeight(x,z,!!models.main)??(models.teaching?redRoofHeight(x,z):null);
+    const roof=mainRoofHeight(x,z,!!(models.main||pending.main))??((models.teaching||pending.teaching)?redRoofHeight(x,z):null);
     if(roof!==null)return roof+.28;
     if(groundRoof(x,z))return 33;
     return Math.max(displayCeiling(x,z),world.obstacleHeight(x,z));
@@ -270,6 +325,14 @@ async function start(){
     }
     drawMap(full,s.x,s.z,s.yaw,index);
   };
+  onBakedTextureReady(key=>{
+    if(key==='map-small'||key==='map-large'){
+      lastMapIndex=-1;
+      if(guide.open)map(true);
+      else map(false);
+    }
+    dirty=true;
+  });
   const safe=(x,z)=>{
     if(world.clear(x,z))return [x,z];
     for(let r=1;r<80;r++)for(let a=0;a<2*PI;a+=PI/20){
@@ -317,7 +380,13 @@ async function start(){
     const fromGallery=spots[index].galleryHeight&&!mapMoved;
     index=(i+spots.length)%spots.length;
     const spot=spots[index];
-    if(index===10||index===11)ensureClassroom();
+    if(index===1)prioritizeZone('mainGate');
+    else if(index===3)prioritizeZone('main');
+    else if(index===6)prioritizeZone('teaching');
+    else if(index===7)loadBakedImage('floor-room');
+    else if(index===8||index===18)prioritizeZone('sport');
+    else if(index===10||index===11)ensureClassroom();
+    else if(index===20)prioritizeZone('gate');
     const previousMode=mode;
     if(spot.indoor){returnView=style;style='walk'}
     resetFreeFlight();seated=null;beforeSeat=null;mapMoved=false;jump=-1;followDepth=0;resetMouse();
@@ -903,10 +972,8 @@ async function start(){
       lastPaint=now;dirty=false;
       if(!ready){
         ready=true;loading.style.opacity=0;setTimeout(()=>loading.remove(),550);
-        if(!classroomRequested&&expectClassroom){
-          if(globalThis.requestIdleCallback)requestIdleCallback(()=>ensureClassroom(),{timeout:2500});
-          else setTimeout(()=>ensureClassroom(),1200);
-        }
+        updateStreamBadge();
+        pumpOutdoorQueue();
       }
     }
     requestAnimationFrame(frame);

@@ -1,18 +1,26 @@
 import {build} from 'esbuild';
-import {mkdir, readFile, readdir, rm, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, rm, writeFile} from 'node:fs/promises';
 import {basename, join, relative, resolve} from 'node:path';
 import {buildModels, compressBuffer, shortHash} from './scripts/optimize-models.mjs';
 import {buildTextures} from './scripts/bake-textures.mjs';
 
 const DIST_DIR = resolve('dist');
 const ASSETS_DIR = join(DIST_DIR, 'assets');
+// Optional CDN/OSS prefix for static assets (e.g. ASSET_BASE_URL=https://cdn.xyyg.online/)
+const ASSET_BASE = (process.env.ASSET_BASE_URL || '').trim().replace(/\/+$/, '');
+const withBase = rel => (ASSET_BASE ? `${ASSET_BASE}/${rel}` : rel);
 
 const t0 = performance.now();
 await rm(DIST_DIR, {recursive: true, force: true});
 await mkdir(ASSETS_DIR, {recursive: true});
 
-const [{manifest: modelsManifest, stats: modelStats}, {manifest: texturesManifest, stats: textureStats}] =
-  await Promise.all([buildModels(ASSETS_DIR), buildTextures(ASSETS_DIR)]);
+const [
+  {manifest: modelsManifest, sizes: modelSizes, stats: modelStats},
+  {manifest: texturesManifest, stats: textureStats},
+] = await Promise.all([buildModels(ASSETS_DIR), buildTextures(ASSETS_DIR)]);
+
+const prefixedModels = Object.fromEntries(Object.entries(modelsManifest).map(([k, v]) => [k, withBase(v)]));
+const prefixedTextures = Object.fromEntries(Object.entries(texturesManifest).map(([k, v]) => [k, withBase(v)]));
 
 const manifestPlugin = {
   name: 'asset-manifest',
@@ -22,7 +30,10 @@ const manifestPlugin = {
       namespace: 'xyyg-manifest',
     }));
     builder.onLoad({filter: /.*/, namespace: 'xyyg-manifest'}, () => ({
-      contents: `export const MODELS=${JSON.stringify(modelsManifest)};export const TEXTURES=${JSON.stringify(texturesManifest)};`,
+      contents:
+        `export const MODELS=${JSON.stringify(prefixedModels)};` +
+        `export const MODEL_SIZES=${JSON.stringify(modelSizes)};` +
+        `export const TEXTURES=${JSON.stringify(prefixedTextures)};`,
       loader: 'js',
     }));
   },
@@ -65,8 +76,7 @@ await Promise.all([
 // Pre-compress emitted JS entry & chunks (.gz and .br)
 const jsFiles = Object.keys(jsResult.metafile.outputs).filter(p => p.endsWith('.js'));
 let entryJsRel = '';
-let totalJsRaw = 0, totalJsGz = 0, totalJsBr = 0;
-let firstJsBr = 0;
+let firstJsGz = 0, firstJsBr = 0;
 await Promise.all(jsFiles.map(async relOut => {
   const full = resolve(relOut);
   const relFromDist = relative(DIST_DIR, full).replace(/\\/g, '/');
@@ -75,18 +85,18 @@ await Promise.all(jsFiles.map(async relOut => {
   const buf = await readFile(full);
   const {gz, br} = compressBuffer(buf);
   await Promise.all([writeFile(`${full}.gz`, gz), writeFile(`${full}.br`, br)]);
-  totalJsRaw += buf.length;
-  totalJsGz += gz.length;
-  totalJsBr += br.length;
-  if (!basename(full).startsWith('tafi-player-')) firstJsBr += br.length;
+  if (!basename(full).startsWith('tafi-player-')) {
+    firstJsGz += gz.length;
+    firstJsBr += br.length;
+  }
 }));
 
 if (!entryJsRel) throw new Error('Failed to locate main entry JS output');
 
 const license = '<!--\n' + (await readFile('node_modules/three/LICENSE', 'utf8')) + '\n-->';
 const htmlText = (await readFile('src/shell.html', 'utf8'))
-  .replace('/*css*/', () => `assets/${cssFile}`)
-  .replace('/*app*/', () => entryJsRel)
+  .replace('/*css*/', () => withBase(`assets/${cssFile}`))
+  .replace('/*app*/', () => withBase(entryJsRel))
   .replace('<!--license-->', () => license);
 const htmlBuf = Buffer.from(htmlText, 'utf8');
 const htmlComp = compressBuffer(htmlBuf);
@@ -96,21 +106,23 @@ await Promise.all([
   writeFile(join(DIST_DIR, 'index.html.br'), htmlComp.br),
 ]);
 
-const p0ModelBr = modelStats
-  .filter(s => s.id !== 'classroom' && s.id !== 'tafi-v7')
-  .reduce((sum, s) => sum + s.brKB, 0);
-const allModelBr = modelStats.reduce((sum, s) => sum + s.brKB, 0);
-const p0TexKB = textureStats
-  .filter(s => s.key !== 'floor-class19-legacy')
+const plinthGz = modelStats.find(s => s.id === 'chongli-plinth')?.gzKB ?? 0;
+const smallMapKB = textureStats.find(s => s.key === 'map-small')?.webpKB ?? 0;
+const outdoorModelGz = modelStats
+  .filter(s => !['classroom', 'tafi-v7', 'chongli-plinth'].includes(s.id))
+  .reduce((sum, s) => sum + s.gzKB, 0);
+const outdoorTexKB = textureStats
+  .filter(s => !s.key.startsWith('floor-') && s.key !== 'map-large' && s.key !== 'map-small')
   .reduce((sum, s) => sum + s.webpKB, 0);
+const firstFrameGz = Math.round((htmlComp.gz.length + cssComp.gz.length + firstJsGz) / 1024) + plinthGz + smallMapKB;
+const firstFrameBr = Math.round((htmlComp.br.length + cssComp.br.length + firstJsBr) / 1024) + plinthGz + smallMapKB;
 
 const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
 console.log(
-  `Built dist/ in ${elapsed}s | index.html ${(htmlBuf.length / 1024).toFixed(1)} KiB` +
-  ` | JS ${(totalJsBr / 1024).toFixed(0)} KiB br (${jsFiles.length} chunks)` +
-  ` | Models P0 ${p0ModelBr} KiB / All ${allModelBr} KiB br` +
-  ` | Baked textures ${p0TexKB} KiB webp` +
-  ` | Est. P0 transfer ${(p0ModelBr + p0TexKB + (htmlComp.br.length + cssComp.br.length + firstJsBr) / 1024).toFixed(0)} KiB`,
+  `Built dist/ in ${elapsed}s | First-frame blocking: ${firstFrameGz} KiB gz (${firstFrameBr} KiB br)` +
+  ` | Background stream: ${outdoorModelGz} KiB models (gz) + ${outdoorTexKB} KiB textures (webp)`,
 );
+console.table(modelStats);
+console.table(textureStats);
 
 if (process.argv.includes('--serve')) await import('./serve.mjs');

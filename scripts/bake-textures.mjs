@@ -7,7 +7,7 @@ import {northWall, halls, entryDisplay} from '../src/site-plan.js';
 import {mapFrame} from '../src/navigation.js';
 import {seed} from '../src/pavement.js';
 
-const BAKE_VERSION = 'v1-sharp-webp';
+const BAKE_VERSION = 'v2-compact-webp';
 const CACHE_DIR = resolve('.cache/build/textures');
 
 function shortHash(buf) {
@@ -119,9 +119,9 @@ function pointInPoly(px, py, poly) {
   return inside;
 }
 
-// 1. pavement.js stoneField() — exact 512x512 RGBA noise map (lossless WebP)
+// 1. pavement.js stoneField() — 256x256 compact WebP wear noise map
 async function bakeStoneField() {
-  const w = 512, h = 512;
+  const w = 256, h = 256;
   const d = new Uint8ClampedArray(w * h * 4);
   const r = seed(86214);
   for (let i = 0; i < d.length; i += 4) {
@@ -148,7 +148,7 @@ async function bakeStoneField() {
   field(42, 2, 45);
   field(78, 2, 25);
   return sharp(Buffer.from(d.buffer), {raw: {width: w, height: h, channels: 4}})
-    .webp({quality: 94, effort: 5})
+    .webp({quality: 80, effort: 6})
     .toBuffer();
 }
 
@@ -190,7 +190,7 @@ async function bakeLeafMap() {
     rgba[i * 4 + 3] = 255;
   });
   return sharp(Buffer.from(rgba.buffer), {raw: {width: n, height: n, channels: 4}})
-    .webp({lossless: true, effort: 5})
+    .webp({quality: 86, effort: 6})
     .toBuffer();
 }
 
@@ -266,7 +266,7 @@ async function bakeGroundTextures() {
       }
     }
     return sharp(Buffer.from(buf.data.buffer), {raw: {width: w, height: h, channels: 4}})
-      .webp({quality: 92, effort: 5})
+      .webp({quality: 78, effort: 6})
       .toBuffer();
   }
   const turf = await bakeOne(0, true);
@@ -317,7 +317,7 @@ async function bakeCourtyardInset() {
     }
   }
   return sharp(Buffer.from(buf.data.buffer), {raw: {width: w, height: h, channels: 4}})
-    .webp({quality: 92, effort: 5})
+    .webp({quality: 82, effort: 6})
     .toBuffer();
 }
 
@@ -396,7 +396,7 @@ async function bakeClassroomFloor(special, modeled) {
   }
   shade(1, 0, 1.1, 4, 0.5);
   return sharp(Buffer.from(buf.data.buffer), {raw: {width: w, height: h, channels: 4}})
-    .webp({quality: 92, effort: 5})
+    .webp({quality: 80, effort: 6})
     .toBuffer();
 }
 
@@ -447,7 +447,7 @@ async function bakeFootMap(obstacles, plans) {
     }
   }
   return sharp(Buffer.from(buf.data.buffer), {raw: {width: w, height: h, channels: 4}})
-    .webp({lossless: true, effort: 5})
+    .webp({quality: 86, effort: 6})
     .toBuffer();
 }
 
@@ -534,8 +534,8 @@ async function bakeCampusMaps(plans) {
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w * 3}" height="${d * 3}" viewBox="${left} ${top} ${w} ${d}">${out.join('')}</svg>`;
   const svgBuf = Buffer.from(svg);
-  const large = await sharp(svgBuf).webp({quality: 94, effort: 5}).toBuffer();
-  const small = await sharp(svgBuf).resize(w, d, {kernel: 'lanczos3'}).webp({quality: 92, effort: 5}).toBuffer();
+  const large = await sharp(svgBuf).webp({quality: 88, effort: 6}).toBuffer();
+  const small = await sharp(svgBuf).resize(w, d, {kernel: 'lanczos3'}).webp({quality: 84, effort: 6}).toBuffer();
   return {'map-large': large, 'map-small': small};
 }
 
