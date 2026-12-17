@@ -5,6 +5,7 @@ import {loadMainGate} from './main-gate.js';
 import {loadCampusModels} from './campus-models.js';
 import {makeWalker,cameraDistance,jumpHeight,JUMP_TIME} from './walker.js';
 import {SKIN_OPTIONS,normalizeSkin} from './walker-skins.js';
+import {loadTafi} from './tafi-player.js';
 import {lighting} from './light.js';
 import {applyReview} from './local-scene-review.js';
 import {createMouseLook, mousePitch} from './mouse-look.js';
@@ -30,7 +31,7 @@ async function start(){
   document.querySelectorAll('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i));
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(47,1,.35,2100);
-  const [gate,models]=await Promise.all([loadMainGate(),loadCampusModels()]);
+  const [gate,models,tafi]=await Promise.all([loadMainGate(),loadCampusModels(),loadTafi(scene)]);
   const world=campus(scene,gate,models);
   canvas.dataset.models=Object.keys(models).filter(k=>k!=='chongliPlinth').join(',');
   canvas.dataset.chongliPlinth=models.chongliPlinth?'blender':'legacy';
@@ -38,9 +39,26 @@ async function start(){
   const skinKey='xyyg-avatar-skin';
   let selectedSkin='classic';
   try{selectedSkin=normalizeSkin(localStorage.getItem(skinKey))}catch{}
-  const avatar=makeWalker(scene,selectedSkin);
+  const steve=makeWalker(scene,selectedSkin);
+  // Keep the local character independent from the outfit shared with the room.
+  const characterKey='xyyg-local-player-character';
+  const avatars=new Map([['steve',steve],['tafi',tafi]]);
+  let avatar=steve;
   canvas.dataset.skin=selectedSkin;
   canvas.dataset.avatar='steve';
+  if(tafi){
+    canvas.dataset.tafiBones=String(tafi.boneCount);
+    canvas.dataset.tafiMeshes=String(tafi.meshCount);
+  }
+  function chooseAvatar(id,save=true){
+    const next=avatars.get(id);
+    if(!next)return;
+    avatar.root.visible=false;
+    avatar=next;
+    canvas.dataset.avatar=id;
+    if(save)try{localStorage.setItem(characterKey,id)}catch{}
+  }
+  try{chooseAvatar(localStorage.getItem(characterKey),false)}catch{}
   let stride=0,stepGain=0,followDepth=0,jump=-1,settlingCamera=false;
   let freeFly=false,landing=false,flightAlt=0,lastSpace=-Infinity,touchLift=0,flyPhase=0,flyBlend=0;
   const groundRoof=(x,z)=>world.plans.some(p=>['building','red'].includes(p.kind)&&Math.abs(x-p.x)<p.w/2+.45&&Math.abs(z-p.z)<p.d/2+.45);
@@ -114,6 +132,8 @@ async function start(){
   const ground=()=>mode==='walk';
   const cameraViews=['third-back','first','third-front'];
   const cameraNames=['第三人称 · 背视','第一人称','第三人称 · 正视'];
+  let seatCamera=1;
+  const activeViewIndex=()=>seated?seatCamera:viewIndex;
   let viewIndex=0,hoverLook=false,lockPending=false,wantLock=false;
   const mouseLocked=()=>document.pointerLockElement===canvas;
   const look=createMouseLook();
@@ -126,20 +146,21 @@ async function start(){
   }
   function updateLookUI(){
     const active=ground()&&(mouseLocked()||hoverLook);
-    const view=ground()?(seated?'first':cameraViews[viewIndex]):'fly';
+    const view=ground()?cameraViews[activeViewIndex()]:'fly';
     canvas.dataset.look=mouseLocked()?'locked':hoverLook?'hover':'free';
     canvas.dataset.view=view;
     document.body.classList.toggle('mouse-look',active);
     document.body.classList.toggle('show-reticle',ground()&&!seated&&view==='first');
-    $('#walker-view').textContent=cameraNames[viewIndex];
+    $('#walker-view').textContent=cameraNames[activeViewIndex()];
     $('#hint').textContent=!ground()?'拖动旋转 · 滚轮缩放 · 双击地面步行':
       compact?'摇杆移动 · 滑动转头':
       active?'WASD 移动 · F5 换视角 · Esc 放开鼠标':'点击画面转头 · WASD 移动 · F5 换视角';
   }
   function cycleView(){
-    if(!ground()||seated||isDialog())return;
-    viewIndex=(viewIndex+1)%cameraViews.length;
-    followDepth=0;updateLookUI();toast(cameraNames[viewIndex]);dirty=true;
+    if(!ground()||isDialog()||(seated&&avatar!==tafi))return;
+    if(seated)seatCamera=seatCamera===1?2:1;
+    else viewIndex=(viewIndex+1)%cameraViews.length;
+    followDepth=0;updateLookUI();toast(cameraNames[activeViewIndex()]);dirty=true;
   }
   function enableHoverLook(){
     if(!wantLock||!ground()||isDialog())return;
@@ -198,7 +219,8 @@ async function start(){
     $('#count').textContent=indexText(index);
     $('#total').textContent=String(spots.length).padStart(2,'0');
     updateSeatUI();
-    $('#walker-actions').hidden=!foot||seated;
+    $('#walker-actions').hidden=!foot||!!seated&&avatar!==tafi;
+    $('#walker-actions').classList.toggle('seat-view-only',!!seated&&avatar===tafi);
     updateFlightUI();
     if(!foot||seated)jump=-1;
     if(!foot&&(mouseLocked()||hoverLook||lockPending))releaseLook();
@@ -301,7 +323,7 @@ async function start(){
       }
       beforeSeat={...walker};
       walker={x:next.x,z:next.z,yaw:next.yaw,pitch:.04};
-      seated=next;keys.clear();stopStick();stepGain=0;
+      seatCamera=1;seated=next;keys.clear();stopStick();stepGain=0;
     }
     cancel();followDepth=0;resetMouse();updateUI();
   }
@@ -380,15 +402,23 @@ async function start(){
   }
   function positionCamera(){
     settlingCamera=false;
-    const view=cameraViews[viewIndex];
-    avatar.root.visible=ground()&&!seated&&view!=='first';
-    if(!avatar.root.visible)avatar.pose(0,0);
+    const view=cameraViews[activeViewIndex()];
+    avatar.root.visible=ground()&&view!=='first';
     if(ground()){
       camera.fov=camera.aspect<1?75:70;camera.near=.055;
       const {x,z,yaw,pitch}=walker;
       const {step,height,offGround,inside}=walkerHeight(x,z);
       const eye=step+1.57+height;
-      if(seated||view==='first'){
+      if(seated&&view==='third-front'){
+        // Desks block the walking camera at floor level. Frame the seated
+        // character above them, looking from the inside of the classroom.
+        const room=seatRoomAt(world.seatRooms,x,z);
+        const cx=clamp(x-.84*Math.sin(seated.yaw),room.x0+.25,room.x1-.25);
+        const side=z<(room.z0+room.z1)/2?1:-1;
+        const cz=z+side*Math.sqrt(Math.max(0,1.12**2-(cx-x)**2));
+        camera.position.set(cx,seated.top+.94,cz);
+        camera.lookAt(x,seated.top+.60,z);
+      }else if(view==='first'){
         followDepth=0;
         camera.position.set(x,seated?seated.top+SEATED_EYE:eye,z);
         camera.rotation.set(pitch,yaw,0,'YXZ');
@@ -425,12 +455,20 @@ async function start(){
           camera.position.set(x+sin*followDepth*flat,targetY+dy*followDepth,z+cos*followDepth*flat);
           camera.rotation.set(armPitch*sign,yaw+(sign===-1?PI:0),0,'YXZ');
         }
+        settlingCamera=followDepth+.01<distance;
+      }
+      // Maintain the same pose across views, even while the camera hides the body.
+      if(seated){
+        avatar.root.position.set(seated.x,seated.top-SEATED_HIP,seated.z);
+        avatar.root.rotation.y=seated.yaw;
+        avatar.sitPose();
+      }else{
         avatar.root.position.set(x,step+.025+height,z);
         avatar.root.rotation.y=yaw;
         if(offGround)avatar.flyPose(reduce?0:flyPhase,flyBlend);
-        else avatar.pose(stride,reduce?0:stepGain,jump);
-        settlingCamera=followDepth+.01<distance;
+        else avatar.pose(stride,reduce?0:stepGain,jump,key('ShiftLeft','ShiftRight'));
       }
+      avatar.look?.(pitch,seated?yaw-seated.yaw:0);
     }else if(spots[index].galleryHeight&&!mapMoved){
       // Pivot inside the open gallery. Orbiting around the opposite wall
       // would clip through the slab or snap to rooftop height on a drag.
@@ -456,6 +494,11 @@ async function start(){
       }
       camera.lookAt(x,y,z);
     }
+    const pose=ground()?avatar.action:null;
+    if(pose&&canvas.dataset.rigPose!==pose)canvas.dataset.rigPose=pose;
+    if(!pose&&canvas.dataset.rigPose)delete canvas.dataset.rigPose;
+    const visible=String(avatar.root.visible);
+    if(canvas.dataset.avatarVisible!==visible)canvas.dataset.avatarVisible=visible;
     canvas.dataset.action=jump>=0?'jump':'idle';
     // At 350 m the original near plane quantised centimetres of depth.
     // Keep it for doors and seats, but separate grass, brick and paint
@@ -558,8 +601,18 @@ async function start(){
   $('#walker-flight').onclick=toggleFreeFlight;
   $('#walker-view').onclick=cycleView;
   const skinDialog=$('#skin-dialog'),skinChoices=[...skinDialog.querySelectorAll('[data-skin-choice]')];
+  const avatarChoices=[...skinDialog.querySelectorAll('[data-avatar-choice]')];
+  for(const button of avatarChoices)button.hidden=!avatars.get(button.dataset.avatarChoice);
+  if(avatarChoices.some(button=>!button.hidden)){
+    $('#skin-toggle').textContent='角色换装';
+    $('#skin-title').textContent='角色与换装';
+    $('#skin-description').textContent=location.protocol==='file:'
+      ?'点选角色即可切换。选择下方任一套服装可换回史蒂夫。'
+      :'永雏塔菲仅自己可见。同房玩家看到的是你选的史蒂夫装扮。';
+  }
   function syncSkinButtons(){
-    for(const button of skinChoices)button.setAttribute('aria-pressed',String(button.dataset.skinChoice===selectedSkin));
+    for(const button of skinChoices)button.setAttribute('aria-pressed',String(avatar===steve&&button.dataset.skinChoice===selectedSkin));
+    for(const button of avatarChoices)button.setAttribute('aria-pressed',String(avatar===avatars.get(button.dataset.avatarChoice)));
   }
   $('#skin-toggle').onclick=()=>{
     releaseLook();cancel();keys.clear();stopStick();touchLift=0;lastSpace=-Infinity;
@@ -567,11 +620,18 @@ async function start(){
   };
   for(const button of skinChoices)button.onclick=()=>{
     selectedSkin=normalizeSkin(button.dataset.skinChoice);
-    avatar.setSkin(selectedSkin);canvas.dataset.skin=selectedSkin;
+    chooseAvatar('steve');
+    steve.setSkin(selectedSkin);canvas.dataset.skin=selectedSkin;
     try{localStorage.setItem(skinKey,selectedSkin)}catch{}
     multiplayer.sendSkin?.();syncSkinButtons();skinDialog.close();
     if(ground()&&!seated){viewIndex=2;followDepth=0;updateLookUI()}
     dirty=true;toast('已换上'+SKIN_OPTIONS[selectedSkin]);
+  };
+  for(const button of avatarChoices)button.onclick=()=>{
+    if(button.hidden)return;
+    chooseAvatar(button.dataset.avatarChoice);syncSkinButtons();skinDialog.close();
+    if(ground()&&!seated){viewIndex=2;followDepth=0;updateLookUI()}
+    dirty=true;toast('已切换'+button.querySelector('strong').textContent);
   };
   skinDialog.addEventListener('close',()=>{keys.clear();canvas.focus({preventScroll:true})});
   $('#mini').onclick=openMap;

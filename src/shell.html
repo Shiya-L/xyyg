@@ -96,8 +96,22 @@
 <dialog id="skin-dialog" aria-labelledby="skin-title">
   <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>
   <h2 id="skin-title">史蒂夫换装</h2>
-  <p>选择一套衣服，同房玩家也能看到。</p>
+  <p id="skin-description">选择一套衣服，同房玩家也能看到。</p>
   <div class="skin-choices">
+    <button type="button" class="tafi-choice" data-avatar-choice="tafi" hidden>
+      <i aria-hidden="true">
+        <svg viewBox="0 0 36 36" fill="none">
+          <path d="M2 14h32" stroke="#6e3f49" stroke-width="4"/>
+          <g fill="#473149" stroke="#ecc088" stroke-width="1.6">
+            <circle cx="10" cy="14" r="7"/><circle cx="26" cy="14" r="7"/>
+          </g>
+          <path fill="#ff9bb3" d="M10 18q-7-5-4-7 2-2 4 1 2-3 4-1 3 2-4 7m16 0q-7-5-4-7 2-2 4 1 2-3 4-1 3 2-4 7"/>
+          <path fill="#a52e54" d="m18 29-8-4v9l8-4 8 4v-9z"/>
+          <circle cx="18" cy="29.5" r="2.4" fill="#e5ae68"/>
+        </svg>
+      </i>
+      <span><strong>永雏塔菲</strong><small>双马尾 · 爱心护目镜</small></span>
+    </button>
     <button type="button" data-skin-choice="summer"><i aria-hidden="true"></i><span><strong>蓝白夏装</strong><small>浅蓝拼白 · 短袖</small></span></button>
     <button type="button" data-skin-choice="winter"><i aria-hidden="true"></i><span><strong>红蓝冬装</strong><small>枣红外套 · 藏蓝长袖</small></span></button>
     <button type="button" data-skin-choice="classic"><i aria-hidden="true"></i><span><strong>经典史蒂夫</strong><small>青色上衣 · 紫蓝长裤</small></span></button>
@@ -108,6 +122,7 @@
   <h2>漫游指南</h2>
   <h3>航拍</h3><p>拖动旋转，滚轮或双指缩放。右键拖动可平移。点击地标飞近，双击地面可落地步行。</p>
   <h3>步行</h3><p>电脑上点一下场景，移动鼠标转头，按 Esc 放开鼠标；WASD 移动、Shift 快走、空格跳跃。按 F5 或 V 切换第一人称、第三人称背视和正视。手机保留摇杆和滑动转头，点视角按钮切换。</p>
+  <h3>换装</h3><p>步行时点「角色换装」切换角色。选中后会自动转到正面，按 V 切回背视。永雏塔菲坐下后也能按 V 查看坐姿。</p>
   <h3>飞行</h3><p>在室外步行时双击空格起飞。WASD 飞行，按住空格上升，按住 Shift 下降。在空地上方再双击空格即可降落。也可用屏幕上的起飞、上升和下降按钮。航拍是另一种独立视角。</p>
   <h3>高三（19）班</h3><p>按 C 回到高三（19）班。走近任意座位，用准星对准椅子按 F 坐下，再按 F 或移动起身；手机用「坐下」按钮。也可以从崇学楼一楼走廊进出教室前后门。</p>
   <h3>联机聊天</h3><p>进房间后按 T 或点「聊天」，回车发到本房间公屏，Esc 取消。</p>
