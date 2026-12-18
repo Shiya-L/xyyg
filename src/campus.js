@@ -1,3 +1,4 @@
+import {exteriorBrickMaterial} from './exterior-brick.js';
 import {mountMarket} from './indoor-market.js';
 import {finishPavements, asphalt, insetBrick, seed} from './pavement.js';
 import {northWall,eastGate,courtGate,entryDisplay} from './site-plan.js';
@@ -68,10 +69,10 @@ function groundMaterial(size,lines=0,grass=false){
   return mat;
 }
 import {classDoorHeight} from './class-door-control.js';
-export function campus(scene,gate=null,models={}){
+export function campus(scene,gate=null,models={},redBrickMap=null){
   // Local components are placed by the building; no duplicate at world zero.
-  for(const [name,zone] of Object.entries(models))if(name!=='chongliPlinth'&&name!=='classWings'&&name!=='fictionalPassage')scene.add(zone);
-  const k=kit(scene),g=createGarden(scene),trees=courtyardTrees(k,g);
+  for(const [name,zone] of Object.entries(models))if(name!=='landscapeBench'&&name!=='landscapeDrain'&&name!=='plazaGinkgo'&&name!=='plazaTreeWell'&&name!=='chongliPlinth'&&name!=='classWings'&&name!=='fictionalPassage')scene.add(zone);
+  const k=kit(scene),g=createGarden(scene,models.landscapeBench),trees=courtyardTrees(k,g);
   const {box,cyl,orb,line,panel,slab,label,block,mark,shadow}=k;
   if(models.classroomGuest){
     const [x,,z]=guestPose.position;
@@ -90,7 +91,13 @@ export function campus(scene,gate=null,models={}){
   const turf=groundMaterial(13,0,true),tile=groundMaterial(8,12),
     brick=groundMaterial(6,22),tar=groundMaterial(14);
   const surfaces=new Map([[turf,'grass'],[tile,'concrete'],[brick,'brick'],[tar,'asphalt']]);
-  const walk=(x,z,w,d,color=0xe6c2af,y=.052)=>slab(x,z,w,d,color,y,0,brick);
+  const brickDetail=redBrickMap?exteriorBrickMaterial(redBrickMap):null;
+  if(brickDetail)surfaces.set(brickDetail,'brick');
+  const authoredRed = new Set([0xcf9880,0xd5a990,0xc1a391,0xb79a87]);
+  const walk=(x,z,w,d,color=0xe6c2af,y=.052)=>{
+    const native=brickDetail&&authoredRed.has(color);
+    return slab(x,z,w,d,native?0xffffff:color,y,0,native?brickDetail:brick);
+  };
   const grass=(x,z,w,d,y=.034)=>slab(x,z,w,d,0x779751,y,0,turf);
   function tree(x,z,h=9,kind='broad',solid=true){
     if(approachReserved(x,z,1.3)||x>=-170&&x<=-154&&Math.abs(z-courtGate)<3)return;
@@ -230,7 +237,7 @@ export function campus(scene,gate=null,models={}){
   trackWalkPlanting(k,g,{...trackWalk,sideEdge:trackWalk.width*.5,westFenceX:eastFence,
     plantPocket:(x,z,w,d,kind)=>walkingLanePockets.push([x,z,w,d,kind])});
   trackWalkBrick(k,trackWalk,surfaces,walkingLanePockets);
-  trackWalkHardware(k,trackWalk);
+  trackWalkHardware(k,trackWalk,models.landscapeDrain);
   walk(146,-32,46,6,0xcf9880,.058);
   walk(186,-125,11,60,0xd5a990,.058);
   if(!models.sport)walk(-161,courtGate,15,4.9,0xc09278,.088);
@@ -244,8 +251,27 @@ export function campus(scene,gate=null,models={}){
       for(let u=0;u<2;u++){
         const x=s*(35.1+u*5.28);
         box(x,.19,z,2.4,.26,2.4,0xadaea2);
-        slab(x,z,2.09,2.09,0x674f37,.325);
-        tree(x,z,5.1+rand()*1.4);
+        const accent=u===0&&j%3===1;
+        if(accent&&models.plazaTreeWell){
+          const surround=models.plazaTreeWell.clone(true);
+          surround.name='广场树池 · Blender 透水花岗岩';
+          surround.position.set(x,.321,z);
+          surround.rotation.y=s*j*Math.PI/2;
+          scene.add(surround);
+        }else slab(x,z,2.09,2.09,0x674f37,.325);
+        const h=5.1+rand()*1.4;
+        if(accent&&models.plazaGinkgo&&!approachReserved(x,z,1.3)){
+          const specimen=models.plazaGinkgo.clone(true);
+          specimen.name='广场黄叶树 · Blender';
+          specimen.position.set(x,.35,z);
+          const scale=h/7.07;
+          const width=.94+.08*Math.sin(2.3*j+s);
+          specimen.scale.set(scale*width,scale,scale*width);
+          specimen.rotation.y=(1.29*j+.61*s);
+          scene.add(specimen);
+          block(x,z,.47,.47);
+          shadow(x,z,h*.9,h*.9);
+        }else tree(x,z,h);
       }
       if(j%3===0){
         lamp(s*41.4,z-2.2,-s*PI/2);g.bench(s*34.5,z-3.65,-s*PI/2);block(s*34.5,z-3.65,.58,1.9);
@@ -660,7 +686,7 @@ export function campus(scene,gate=null,models={}){
       m.emissiveIntensity=.43;
     }
   }
-  return {wave,walkHeight,seatRooms,night,hasClearRay,clear:(x,z)=>obstacleHeight(x,z)===0,obstacleHeight,plans:k.plans};
+  return {wave,walkHeight,seatRooms,setExteriorWeather(value){if(brickDetail){brickDetail.roughness=value==='rain'?.65:value==='snow'?.94:.86;brickDetail.color.setScalar(value==='rain'?.81:1);brickDetail.normalScale.setScalar(value==='snow'?0:value==='rain'?.13:.22);}},paWalls:k.paWalls,night,hasClearRay,clear:(x,z)=>obstacleHeight(x,z)===0,obstacleHeight,plans:k.plans};
 }
 
 function town(k){

@@ -40,7 +40,7 @@ export function mountMarket(k){
   const o=unpack(parts,materials);o.name=group;if(group!=='indoorShell')o.userData.indoor=true;root.add(o);
  }
  label(root,[['校园小卖部',1,.51]],0,2.93,3.337,6.78,.445,{size:66,bg:'#214d49'});
- label(root,[['早餐面点   /   课间补给',1,.50]],0,2.155,-2.867,3.53,.206,{size:61,bg:'#70563e'});
+ label(root,[['面点零食   /   日用纸品',1,.50]],0,2.155,-2.867,3.53,.206,{size:61,bg:'#70563e'});
  label(root,[['冷藏饮品',1,.52]],3.157,2.252,-.55,2.27,.177,{yaw:-Math.PI/2,size:72,bg:'#335969'});
  label(root,[['收银台',1,.50]],-4.111,1.64,.65,1.37,.199,{yaw:Math.PI/2,size:94,bg:'#214d49'});
  // Storefronts have two solid window bays, not a solid footprint. A modest
@@ -53,7 +53,7 @@ export function mountMarket(k){
  return root;
 }
 export const storeTargets=[
- {direction:'z',p:-2.405,min:-2.29,max:2.29,sign:-1,label:'面点零食货架'},
+ {direction:'z',p:-2.405,min:-2.29,max:2.29,sign:-1,label:'零食与日用品货架'},
  {direction:'x',p:3.31,min:-2.05,max:.98,sign:1,label:'冷藏饮品柜'},
  {direction:'x',p:-2.46,min:-.25,max:1.55,sign:-1,label:'收银台'}
 ];

@@ -17,9 +17,15 @@ import guestPose from './classroom-guest-placement.json' with {type:'json'};
 import classWings from '../blender/classroom-wings/classroom-wings.glb';
 import exteriorWindows from '../blender/exterior-windows/exterior-windows.glb';
 import fictionalPassage from '../blender/fictional-passage/fictional-court-passage.glb';
-const assets={classWings,gate,main,teaching,sport,classroom,chongliPlinth,tanwei,exteriorWindows,fictionalPassage};
+import plazaTreeWell from '../blender/campus-exterior-native/tree-surround.glb';
+import plazaGinkgo from '../blender/campus-exterior-native/plaza-ginkgo.glb';
+import landscapeBench from '../blender/exterior-polish/landscape-bench.glb';
+import landscapeDrain from '../blender/exterior-polish/landscape-drain.glb';
+const assets={landscapeBench,landscapeDrain,plazaGinkgo,plazaTreeWell,classWings,gate,main,teaching,sport,classroom,chongliPlinth,tanwei,exteriorWindows,fictionalPassage};
 if(classroomGuest&&location.protocol==='file:')assets.classroomGuest=classroomGuest;
 const zones={
+  landscapeBench:'外观 · 条板休憩凳',landscapeDrain:'外观 · 铸铁雨水篦',
+  plazaGinkgo:'广场黄叶银杏',plazaTreeWell:'广场透水树池铺装',
   exteriorWindows:'外立面 · 晴窗与檐面',fictionalPassage:'虚构公共雨棚廊',
   classWings:'崇礼、崇学一层教室',gate:'门内大屏与读报栏',main:'行政楼',teaching:'六号楼与七号楼',
   sport:'运动区设施',classroom:'十九班内景',chongliPlinth:'崇礼楼南廊石柱脚',classroomGuest:'十九班本机访客',tanwei:'探微楼东端'
@@ -95,7 +101,7 @@ async function loadZone(id,data){
     if(id==='exteriorWindows')finishExteriorMaterial(m);
     if(m.map)m.map.anisotropy=4;
     if(m.transparent)m.depthWrite=false;
-    o.castShadow=id!=='classroom'&&id!=='classroomGuest'&&!m.transparent;
+    o.castShadow=id!=='plazaTreeWell'&&id!=='plazaGinkgo'&&id!=='classroom'&&id!=='classroomGuest'&&!m.transparent;
     o.receiveShadow=!m.isMeshBasicMaterial;
     // The classroom is shaded by two solid floors in the campus shadow map.
     // Keep the soft reflected light of the other furniture, without a dynamic lamp.

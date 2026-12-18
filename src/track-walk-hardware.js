@@ -3,7 +3,7 @@ import * as T from 'three';
 // Two currently identifiable local details in the south-looking athletics-lane
 // references: light single-arm poles on the track (west) side and an iron
 // grate at the opposite curb. No blue-panel layout is inferred from foliage.
-export function trackWalkHardware(k,cfg){
+export function trackWalkHardware(k,cfg,drainTemplate=null){
   const {x,width,start,end,y,viewZ}=cfg;
   if(![x,width,start,end,y,viewZ].every(Number.isFinite)||width<3||end-start<30)
     throw Error('Athletics walk hardware requires registered lane coordinates');
@@ -36,6 +36,12 @@ export function trackWalkHardware(k,cfg){
   const drainW=.64,drainD=.332,dx=x+width*.5-.336;
   if(drainZ>start+.5&&drainZ<end-.6){
     const g=new T.Group();g.name='东路缘 · 铸铁雨水篦';g.position.set(dx,y+.0017,drainZ);root.add(g);
+    if(drainTemplate?.getObjectByProperty('isMesh',true)){
+      const native=drainTemplate.clone(true);native.name='雨水篦 · Blender';
+      native.scale.set(drainW/.94,1,drainD/.22);native.position.y=-.0017;
+      native.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=true;}});
+      g.add(native);
+    }else{
     box(drainW-.025,.008,drainD-.025,graphite,'可见篦下暗槽',[0,-.0053,0],g);
     const rim=.027,dz=(drainD-rim)/2;
     for(const side of [-1,1]){
@@ -46,6 +52,7 @@ export function trackWalkHardware(k,cfg){
       box(.024,.021,drainD-2*rim,castIron,'垂直于排水沟的实体篦齿',[i*.0505,-.011,0],g);
     // Low middle stabilizer sits below the top ribs, not a bump in the walking path.
     box(drainW-.047,.008,.012,castIron,'下部承托横撑',[0,-.027,0],g);
+    }
     root.userData.drain={x:dx,z:drainZ,top:y+.0012,width:drainW,depth:drainD};
   }
 

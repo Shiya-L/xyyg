@@ -51,6 +51,9 @@ export function diningHalls(k){
     const B=(u,y,t,l,h,r,col,cast=true)=>box(X(u,t),y,Z(u,t),l,h,r,col,angle,cast);
     const sign=(u,y,t,l,h,text,col,bg='')=>label(X(u,t),y,Z(u,t),l,h,angle,text,col,bg);
     const paint=(u,y,t,l,h,mat)=>panel(X(u,t),y,Z(u,t),l,h,angle,mat);
+    const uPA=-len/2-.006,tPA=-depth*.20;
+    k.paWalls.push({name:'餐厅',x:X(uPA,tPA),z:Z(uPA,tPA),heading:angle+PI/2,
+      heights:modern?[2.55,7.15,11.65]:[2.55,6.85]});
     mark(x,z,w,d);block(x,z,w,d,height+3.2);
     shadow(x,z,w*1.65,d*1.65);
     B(0,height/2,0,len,height,depth,cream);

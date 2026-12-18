@@ -33,7 +33,7 @@ const privatePersonModule={name:'local-class19-person',setup(builder){
     return {contents:gzipSync(portrait,{level:9}),loader:'binary'};
   });
 }};
-const result = await build({entryPoints:['src/main.js'],plugins:[embeddedModels,privatePersonModule,localNaiwaModule],bundle:true,minify:true,write:false,format:'iife',target:['es2020'],legalComments:'inline'});
+const result = await build({entryPoints:['src/main.js'],plugins:[embeddedModels,privatePersonModule,localNaiwaModule],loader:{'.png':'dataurl'},bundle:true,minify:true,write:false,format:'iife',target:['es2020'],legalComments:'inline'});
 const css=await readFile('src/style.css','utf8');
 const license='<!--\n'+(await readFile('node_modules/three/LICENSE','utf8'))+'\n-->';
 const html = (await readFile('src/shell.html','utf8'))

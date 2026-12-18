@@ -15,6 +15,13 @@ const SVG={
 };
 Object.assign(SVG,{burger:'<path fill="#dfa364" d="M4 15q1-10 12-10t12 10Z"/><path d="m10 10 2-1m5-1 2 1m3 2 1 1"/><path fill="#78a74d" d="m4 17 4-2 4 2 5-2 6 2 5-1v3H4Z"/><path fill="#96593a" d="M5 19h22v4H5Z"/><path fill="#e7b479" d="M5 23h22q0 5-6 5H11q-6 0-6-5Z"/>',yogurt:'<path fill="#fff3db" d="M7 11h18l-3 15H10Z"/><path fill="#668eab" d="m9 17 15-1-1 6H10Z"/><path fill="#a7cfe2" d="m5 8 18-2 5 4-3 3H7Z"/><ellipse fill="#d2e3ea" cx="16" cy="9" rx="4" ry="1"/>',sandwich:'<path fill="#e3ac66" d="m3 24 18-18 8 4v16H6Z"/><path fill="#f8e6bb" d="m3 23 17-16 3 2-17 17Z"/><path fill="#7d9f54" d="m7 26 16-16 2 1-15 16Z"/><path fill="#dc8364" d="m10 27 15-16 2 1-15 16Z"/>',onigiri:'<path fill="#f8f1d9" d="M4 23 13 7q3-4 6 0l9 16q1 4-4 4H8q-5 0-4-4Z"/><path fill="#334d42" d="M12 17h8v10h-8Z"/><path d="m9 18 1-1m12-1 1 1m-8-4 1-1"/>',bread:'<path fill="#e3b374" d="M3 19q0-7 8-12 8-4 13 1 8 5 3 12-4 7-15 8-8 1-9-9Z"/><path d="m9 12 4 4m2-8 4 5m2-7 3 4"/>',noodles:'<path fill="#eddbc0" d="M5 12h22l-3 15H8Z"/><path fill="#c26748" d="M6 15h20l-1 7H8Z"/><ellipse fill="#e6ad62" cx="16" cy="10" rx="12" ry="4"/><path d="m10 11 3-2 4 2 3-2"/>',sausage:'<path fill="#c96250" d="m7 23 12-17q3-3 6 0 2 2 0 5L13 27q-4 2-6-4Z"/><path d="m8 23 4 3M19 8l5 3m-13 9 6-8"/>',egg:'<path fill="#bc8860" d="M6 20C5 14 12 4 17 4c6 0 11 11 9 17-1 8-18 10-20-1Z"/><path d="m11 13 4 2-1 3 5 1 2 4m-9-1 2 2"/>',corn:'<path fill="#91a562" d="M5 28q1-10 4-12l9 6q-5 6-13 6Z"/><path fill="#e9c465" d="M10 24Q7 19 17 7q5-5 8-2 4 5-6 16-4 5-9 3Z"/><path d="m10 20 7 3m-5-7 8 3m-5-7 8 3m-4-7 5 2m-10 12 9-15"/>',water:'<path fill="#bedbe1" d="M13 5h6v5l3 4 1 11q0 3-3 3h-8q-3 0-3-3l1-11 3-4Z"/><path fill="#6998b0" d="M12 4h8v4h-8Zm-2 13h12v6H10Z"/><path d="M13 20h6"/>',cupWaste:'<path fill="#e8e4d4" d="m6 10 20-1-5 18H11Z"/><ellipse fill="#a8aeb1" cx="16" cy="10" rx="10" ry="3"/><path d="m12 17 6 1-1 5"/>',bowlWaste:'<path fill="#dfac81" d="M3 12h26l-6 14H9Z"/><ellipse fill="#b8a18b" cx="16" cy="12" rx="13" ry="4"/>',cartonWaste:'<path fill="#d4d9c3" d="m4 13 19-6 4 3-1 14-18 3Z"/><path d="m4 13 15 4 8-7m-8 6-8 10"/>',eggWaste:'<path fill="#bd997c" d="m4 16 4 3 3-5 4 5 3-4q-1 14-9 10Z"/><path fill="#d3a779" d="m15 14 5 3 3-6 5 3q0 11-7 10Z"/>',cobWaste:'<path fill="#dec9a3" d="M5 23 19 6q3-2 6 0 1 2-1 5L11 27q-5 2-6-4Z"/><path d="m8 22 7 1m-4-5 7 1m-4-5 7 1"/>'});
 SVG.milk='<path fill="#f3f1de" d="M7 10l4-6h12l3 6v16l-5 3-14-3Z"/><path fill="#719db1" d="m7 15 13 2 6-3v7l-6 3-13-3Z"/><path d="m7 10 13 2 6-2m-6 2v5m0 7v4m-9-21 11 1"/><path fill="#fff5e9" d="M13.8 16c-1.3 2-2.2 3.1-2 4.1.5 2.4 3.6 2.2 4 .4.2-1.1-1-3-2-4.5Z"/>';
+Object.assign(SVG,{
+ tissueXiang:'<path fill="#fafbf2" d="m10 17-2-8 5 1 2-6 5 3 3-1-3 12Z"/><path d="m13 10 3 5 3-7" stroke="#aec3b8"/><path fill="#5ba78f" d="m3 17 19-3 7 3-1 8-18 3-7-4Z"/><path fill="#b3dbbd" d="m3 17 18-3 8 3-19 3Z"/><path d="m10 20 .2 7m3-4q3 2 6-2m0 0q2 1 4-1" stroke="#edf6d9"/>',
+ tissueCsoft:'<path fill="#fbfaf5" d="m9 16 1-8 5 2 5-6 3 2-2 10Z"/><path d="m13 10 3 4 4-6" stroke="#b5bac7"/><rect fill="#334c78" x="3" y="15" width="26" height="12" rx="2"/><path fill="#d5c1a3" d="M4 24q6-6 13-3t11-3v3q-5 6-12 2-6-3-12 3Z" stroke="none"/><path d="M8 17h13" stroke="#ece9de"/>',
+ cola:'<path fill="#674035" d="M13 6h6v4q4 2 4 6l-1 4 1 6q0 2-3 2h-8q-3 0-3-2l1-6-1-4q0-4 4-6Z"/><path fill="#c54a45" d="M12 3h8v5h-8Zm-2.5 12h13l-1 7h-11Z"/><path fill="#fff0dd" d="M10 19q4 1 7-2 3-2 5-1v1q-3 0-5 3-3 2-7 1Z" stroke="none"/><path d="M12 25h8" stroke="#946457" stroke-width="1"/>',
+ lemonSoda:'<path fill="#c0df71" d="M13 6h6v4l4 5v12q-6 3-14 0V15l4-5Z"/><path fill="#f1d368" d="M12 3h8v4h-8Z"/><path fill="#7baa55" d="M9 16h14v8H9Z"/><circle fill="#ffe386" cx="16" cy="19.5" r="4.3"/><path d="m16 16 .2 3.5-3 .5m3-.5 2 2" stroke="#c99b3d" stroke-width="1"/>',
+ icedTea:'<path fill="#cf8739" d="M13 7h6v3l3.5 4 .5 12q0 2-3 2h-8q-3 0-3-2l.5-12 3.5-4Z"/><path fill="#a44339" d="M12 3h8v5h-8Z"/><path fill="#f0ce84" d="m9.5 16 13-3 .3 8-13.5 3Z"/><path fill="#657629" d="M13 20q0-5 7-5-1 5-7 5Z"/><path d="m12 22 6-5" stroke="#46613c" stroke-width="1"/>'
+});
 const icon=kind=>'<i class="pack-illustration" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="#342b26" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round">'+(SVG[kind]||'')+'</svg></i>';
 const n=value=>value.toLocaleString('zh-CN');
 const storageIndex=i=>i>=HOTBAR;
@@ -29,7 +36,7 @@ export function createPackUI({pack,onSelect,onPurchase,onExit,onChange=()=>{}}){
   <div class="pack-panels">
    <section class="pack-shop" aria-label="小卖部商品" hidden>
      <header class="pack-subhead"><h3>今日货架</h3><span class="pack-wallet" aria-label="余额"></span></header>
-     <div class="pack-filters" role="group" aria-label="商品分类"><button type="button" data-filter="all" aria-pressed="true">全部</button><button type="button" data-filter="meal" aria-pressed="false">主食</button><button type="button" data-filter="snack" aria-pressed="false">零食</button><button type="button" data-filter="drink" aria-pressed="false">饮品</button></div>
+     <div class="pack-filters" role="group" aria-label="商品分类"><button type="button" data-filter="all" aria-pressed="true">全部</button><button type="button" data-filter="meal" aria-pressed="false">主食</button><button type="button" data-filter="snack" aria-pressed="false">零食</button><button type="button" data-filter="drink" aria-pressed="false">饮品</button><button type="button" data-filter="supply" aria-pressed="false">日用品</button></div>
      <div class="pack-goods" aria-label="商品"></div>
      <div class="pack-checkout">
        <div class="pack-order"><strong>兑换数量</strong><small class="pack-order-note"></small></div>
@@ -66,7 +73,7 @@ export function createPackUI({pack,onSelect,onPurchase,onExit,onChange=()=>{}}){
  function shopInfo(){
   if(!shop||!picked)return {limit:0,cost:0,problem:'请选择商品'};
   const stock=shop.left[picked],unit=ITEMS[picked].cost,capacity=pack.capacity(picked),afford=Math.floor(pack.credits/unit);
-  const limit=Math.min(stock,capacity,afford,72);
+  const limit=Math.min(stock,capacity,afford);
   const problem=stock===0?'已售完':capacity===0?'背包没有空间':afford===0?'校园币不足':'';
   return {limit,cost:unit*qty,problem};
  }
@@ -78,7 +85,7 @@ export function createPackUI({pack,onSelect,onPurchase,onExit,onChange=()=>{}}){
    card.hidden=!shown;
    card.setAttribute('aria-pressed',String(picked===kind));
    card.dataset.sold=String(left===0);
-   card.querySelector('.pack-stock').textContent=left?'剩 '+left:'已售完';
+   card.querySelector('.pack-stock').textContent=left===Infinity?'不限量':left?'剩 '+left:'已售完';
   }
   const {limit,problem}=shopInfo();qty=Math.max(1,Math.min(qty,limit));
   const cost=picked?ITEMS[picked].cost*qty:0;

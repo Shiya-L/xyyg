@@ -292,7 +292,7 @@ dialog p{font-size:13px;color:#516461;line-height:1.85}
 #campus-pack .pack-bag-actions button:hover,#campus-pack .pack-filters button:hover,#campus-pack .pack-mobile-tabs button:hover{filter:brightness(1.09)}
 #campus-pack .pack-bag-actions button:disabled,#campus-pack .pack-stepper button:disabled{opacity:.43;cursor:default}
 #campus-pack .pack-instructions{margin:7px 0 0;color:#6b5b42;font-size:11px;line-height:1.5}
-#campus-pack .pack-filters{margin:9px 0}
+#campus-pack .pack-filters{margin:9px 0;flex-wrap:wrap}
 #campus-pack .pack-goods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 #campus-pack .pack-product{min-width:0;display:grid;grid-template-columns:33px minmax(0,1fr);gap:4px;align-items:center;justify-content:initial;text-align:left;padding:6px 7px;border:1px solid var(--pack-line);border-radius:9px;background:#fff7e8;color:#3c3328}
 #campus-pack .pack-product:hover,#campus-pack .pack-product[aria-pressed=true]{border-color:#917047;background:#f1e0be;box-shadow:inset 0 0 0 1px #a48653}
@@ -494,3 +494,12 @@ body.chat-open :is(#campus-hotbar,#campus-vitals),body:has(dialog[open]) :is(#ca
  #campus-pack .pack-bag .pack-slot .pack-star{right:2px;top:1px;font-size:9px}
  #campus-pack:not(.has-shop) .pack-bag .pack-belt-head{padding-top:7px}
 }
+
+#facade-study-dialog{width:min(92vw,850px);padding:clamp(14px,3vw,28px)}
+#facade-study-dialog h2{margin:0 36px 13px 0;font-size:clamp(20px,3vw,27px)}
+#facade-study-stage{position:relative;width:100%;height:clamp(200px,53vh,480px);border-radius:12px;overflow:hidden;background:#c5d2db}
+#facade-study-stage canvas{display:block;position:static;width:100%;height:100%;cursor:grab;touch-action:none}
+#facade-study-stage canvas:active{cursor:grabbing}
+#facade-study-status{position:absolute;inset:auto 0 12px;text-align:center}
+.facade-study-foot{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:10px}
+#facade-study-reset{padding:6px 12px;cursor:pointer}

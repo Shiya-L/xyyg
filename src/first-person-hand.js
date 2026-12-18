@@ -2,6 +2,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import armBytes from './assets/first-person-right-arm.glb';
 import {sampleConsumePose,createConsumeParticles} from './first-person-consume-pose.js';
+import {consumeReach} from './consume-world-pose.js';
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const ZERO=[0,0,0];
@@ -152,7 +153,19 @@ export function createFirstPersonHands(renderer,canvas,native){
       for(let i=0;i<samples.length;i+=3)edge=Math.max(edge,samples[i]*basis.x+samples[i+1]*basis.y+samples[i+2]*basis.z);
       local.copy(object.position).applyQuaternion(mount.quaternion);
       contact.position.x=.033-(edge*itemScale+local.x);
-      hand.updateMatrixWorld(true);carriedBounds.setFromObject(object);
+      hand.updateMatrixWorld(true);
+      const reach=consumeReach(form,t);
+      if(reach){
+        // Guide the physical mouth of the bottle rather than the hand origin.
+        // The camera sits at the eye, not the lips; the sip finishes below it.
+        end.copy(itemMouth);object.localToWorld(end);
+        const targetX=Math.min(.060,halfX*.28), targetY=form==='drink'?-.126:-.141;
+        local.set(targetX,targetY,-.443).sub(end).multiplyScalar(reach*(reduced?.78:1));
+        hand.position.add(local);hand.updateMatrixWorld(true);
+      }
+      carriedBounds.setFromObject(object);
+      const near=carriedBounds.max.z+.355;
+      if(near>0){hand.position.z-=near;hand.updateMatrixWorld(true);carriedBounds.setFromObject(object);}
       // The food goes below the avatar eyes. The HUD crosshair remains
       // readable even at the closest sip / bite on a tall viewport.
       if(carriedBounds.max.y>-.042&&carriedBounds.min.x<.067&&carriedBounds.max.x>-.067){
@@ -164,7 +177,7 @@ export function createFirstPersonHands(renderer,canvas,native){
       mount.rotation.set(0,0,0);
       particles.reset();
     }
-    setData(item?(form==='drink'?'drink':'food'):'empty',item,t>0?(form==='drink'?'drink':'eat'):'',t,visibleParticles);
+    setData(item?(form==='supply'?'supply':form==='drink'?'drink':'food'):'empty',item,t>0?(form==='drink'?'drink':'eat'):'',t,visibleParticles);
     // Render after weather and the world. Reset depth only for this next
     // independent draw: do not clear color, change the world camera, or
     // retain a renderer setting for any subsequent world frame.

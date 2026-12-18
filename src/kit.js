@@ -17,7 +17,7 @@ export function kit(scene){
   const boxes=new T.BoxGeometry(), tube=new T.CylinderGeometry(1,1,1,12),
     ball=new T.SphereGeometry(1,12,8), vertical=new T.PlaneGeometry(),
     floor=new T.PlaneGeometry().rotateX(-PI/2);
-  const batches=new Map(), plans=[],obstacles=[],walkSurfaces=[], m=new T.Matrix4(), q=new T.Quaternion();
+  const batches=new Map(), plans=[],obstacles=[],walkSurfaces=[],paWalls=[], m=new T.Matrix4(), q=new T.Quaternion();
   const mat=new T.MeshLambertMaterial(), flat=new T.MeshLambertMaterial(),
     glow=new T.MeshBasicMaterial();
   const axis=v(0,1,0);
@@ -69,5 +69,5 @@ export function kit(scene){
     }
     batches.clear();
   }
-  return {scene,box,cyl,orb,push,line,slab,shadow,panel,label,block,mark,plans,obstacles,walkSurfaces,finish};
+  return {scene,box,cyl,orb,push,line,slab,shadow,panel,label,block,mark,plans,obstacles,walkSurfaces,paWalls,finish};
 }

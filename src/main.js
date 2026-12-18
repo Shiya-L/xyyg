@@ -1,3 +1,6 @@
+import brickNormal from '../blender/exterior-polish/clay-normal.png';
+import brickSwatch from '../blender/exterior-polish/clay-albedo.png';
+import {bindFacadeStudy} from './facade-study.js';
 import {marketMask,marketRoofAt} from './indoor-market.js';
 import {installCampusRadio} from './campus-radio.js';
 import {loadRadioHorn,mountRadioSpeakers} from './campus-radio-speakers.js';
@@ -17,6 +20,7 @@ import {loadNaiwa} from './naiwa-player.js';
 import {lighting} from './light.js';
 import {createWeather} from './weather.js';
 import {createSnowCover} from './snow-cover.js';
+import {loadExteriorBrickMap} from './exterior-brick.js';
 import {applyReview} from './local-scene-review.js';
 import {createMouseLook, mousePitch} from './mouse-look.js';
 import {mainRoofHeight,redRoofHeight} from './main-roof.js';
@@ -42,12 +46,14 @@ async function start(){
   document.querySelectorAll('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i));
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(47,1,.35,2100);
-  const [gate,models,tafi,naiwa,nativeArm,radioHorn]=await Promise.all([loadMainGate(),loadCampusModels(),loadTafi(scene),loadNaiwa(scene),loadFirstPersonArm(),loadRadioHorn()]);
+  const [gate,models,tafi,naiwa,nativeArm,radioHorn,redBrickMap]=await Promise.all([loadMainGate(),loadCampusModels(),loadTafi(scene),loadNaiwa(scene),loadFirstPersonArm(),loadRadioHorn(),loadExteriorBrickMap(brickSwatch,brickNormal)]);
   const firstHands=createFirstPersonHands(renderer,canvas,nativeArm);
   const nonCampus=new Set(scene.children);
-  const world=campus(scene,gate,models);
+  const world=campus(scene,gate,models,redBrickMap);
   const radios=mountRadioSpeakers(scene,radioHorn,world);
+  canvas.dataset.pavingDetail=redBrickMap?'native':'fallback';
   canvas.dataset.radioSpeakers=String(radios.filter(e=>e.art).length);
+  canvas.dataset.radioWallSpeakers=String(radios.filter(e=>e.wall&&e.art).length);
   const snowCover=createSnowCover(scene.children.filter(o=>!nonCampus.has(o)),[...world.seatRooms,marketMask]);
   canvas.dataset.models=Object.keys(models).filter(k=>k!=='chongliPlinth').join(',');
   canvas.dataset.chongliPlinth=models.chongliPlinth?'blender':'legacy';
@@ -128,7 +134,7 @@ async function start(){
   let weather='clear';
   function setWeather(value){
     if(!['clear','rain','snow'].includes(value))return;
-    weather=value;skies.set(value);snowCover.set(value==='snow');light.change(time,weather);
+    weather=value;world.setExteriorWeather(value);skies.set(value);snowCover.set(value==='snow');light.change(time,weather);
     canvas.dataset.weather=value;
     document.querySelectorAll('[data-weather]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-pressed',String(el.dataset.weather===value))});
     dirty=true;
@@ -225,7 +231,7 @@ async function start(){
       prevMouse=[e.clientX,e.clientY];
     }
   });
-  const isDialog=()=>guide.open||manual.open||$('#room-dialog').open||$('#chat-dialog').open||$('#skin-dialog').open||!!$('#campus-pack')?.open||!!$('#campus-radio')?.open;
+  const isDialog=()=>guide.open||manual.open||$('#room-dialog').open||$('#chat-dialog').open||$('#skin-dialog').open||!!$('#campus-pack')?.open||!!$('#campus-radio')?.open||$('#facade-study-dialog').open;
   const map=(full=false)=>{
     let s=ground()?walker:orbit;
     drawMap(full,s.x,s.z,s.yaw,index);
@@ -706,6 +712,10 @@ async function start(){
     if(tour)select(index,'fly',false,true);
   };
 
+  bindFacadeStudy({
+    beforeOpen(){options.open=false;releaseLook();cancel();keys.clear();stopStick();touchLift=0;lastSpace=-Infinity;},
+    afterClose(){keys.clear();canvas.focus({preventScroll:true});dirty=true;}
+  });
   $('#help').onclick=()=>{releaseLook();cancel();manual.showModal()};
   $('#tags').onclick=()=>{showTags=!showTags;updateUI()};
   $('#full').onclick=async()=>{
@@ -791,7 +801,7 @@ async function start(){
   stick.onpointermove=e=>{if(stick.hasPointerCapture(e.pointerId))dragStick(e)};
   function stopStick(){stickX=stickY=0;stick.firstChild.style.transform='none'}
   stick.onlostpointercapture=stopStick;
-  const entryVideo=createEntryScreenVideo({scene,camera,invalidate:()=>{dirty=true},notify:toast});
+  const entryVideo=createEntryScreenVideo({scene,camera,maxTextureSize:renderer.capabilities.maxTextureSize,invalidate:()=>{dirty=true},notify:toast});
   entryVideo.mountSettings(document.querySelector('#options .options-panel'));
   const campusItems=createCampusItems({scene,camera,world,models,canvas,toast,invalidate:()=>{dirty=true},pickDoor:pickClassDoor,
     onModal(){releaseLook();keys.clear();stopStick();touchLift=0;lastSpace=-Infinity;cancel();},
