@@ -362,6 +362,37 @@ kbd.key,#hint kbd{display:inline-flex;align-items:center;justify-content:center;
 .hs-sum-list li span{font-size:12px;color:#5b736c}
 .hs-sum-list li em{font-style:normal;font-size:12px;color:#264b44}
 
+/* Campus Info Desk AI Assistant modal */
+#assistant-dialog{width:min(94vw,640px);padding:24px 26px}
+.as-head{display:flex;align-items:center;gap:10px;padding-right:36px;margin-bottom:4px}
+.as-head h2{margin:0}
+#as-badge{font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;background:#e4ece7;color:#2e5b52;white-space:nowrap}
+#as-badge[data-mode="deepseek"]{background:#d9f2e6;color:#145c43}
+.as-intro{margin-bottom:11px}
+.as-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.as-chips button{font-size:12px;padding:5px 11px;border-radius:99px;background:#eef4ef;border:1px solid #c9d8ce;color:#1a4840}
+.as-chips button:hover{background:#dcebe0;border-color:#4b8473}
+.as-messages{list-style:none;margin:0;padding:12px;border-radius:16px;background:#f4f7f2;border:1px solid #d5e0d7;height:min(42vh,320px);overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.as-msg{display:flex}
+.as-msg.as-user{justify-content:flex-end}
+.as-msg.as-assistant{justify-content:flex-start}
+.as-bubble{max-width:85%;padding:9px 13px;border-radius:14px;font-size:13.5px;line-height:1.65;overflow-wrap:anywhere}
+.as-user .as-bubble{background:#1d574e;color:#fff;border-bottom-right-radius:4px}
+.as-user .as-bubble p{color:#fff}
+.as-assistant .as-bubble{background:#fff;border:1px solid #d7e2d9;color:#1d3f3a;border-bottom-left-radius:4px}
+.as-assistant .as-bubble p{color:#1d3f3a;font-size:13.5px;line-height:1.65;white-space:pre-wrap}
+.as-msg.streaming .as-bubble p::after{content:'▍';margin-left:2px;color:#2b7a68;animation:hsBlink .8s infinite}
+.as-goto{margin-top:8px;padding:5px 12px;border-radius:99px;background:#e2f0e6;border:1px solid #8eb8a4;color:#14493c;font-size:12px;font-weight:600}
+.as-goto:hover{background:#cbe4d4}
+.as-form{display:flex;gap:7px;margin-top:12px}
+#as-input{flex:1;min-width:0;border:1px solid #bacac1;border-radius:11px;padding:9px 12px;background:#fff;color:#143b36;font:inherit;font-size:14px}
+#as-input:focus{outline:2px solid #2b7a68;outline-offset:-1px}
+#as-send{padding:0 16px;height:40px;border-radius:11px;background:#1e584f;color:#fff;font-weight:600;white-space:nowrap}
+#as-send:hover{background:#174740}
+#as-send:disabled{opacity:.5;cursor:default}
+#as-clear{padding:0 12px;height:40px;border-radius:11px;background:#ebf2ec;border:1px solid #c3d1c9;color:#204c45;white-space:nowrap}
+.as-status{margin-top:6px;min-height:1.3em;font-size:12px;color:#4a6961}
+
 @media(max-width:990px){
   #hs-hud{top:calc(clamp(22px,3.8vh,50px) + 98px)}
 }

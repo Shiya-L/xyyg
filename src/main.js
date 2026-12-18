@@ -19,6 +19,7 @@ import {createCampusAudio} from './audio-ambience.js';
 import {createPomodoro} from './pomodoro.js';
 import {createGuestbook} from './guestbook.js';
 import {createHideSeek} from './hide-seek.js';
+import {createAssistant} from './assistant.js';
 
 const $=selector=>document.querySelector(selector), canvas=$('#campus');
 const clamp=T.MathUtils.clamp, lerp=T.MathUtils.lerp;
@@ -342,7 +343,7 @@ async function start(){
       prevMouse=[e.clientX,e.clientY];
     }
   });
-  const isDialog=()=>guide.open||manual.open||$('#room-dialog').open||$('#chat-dialog').open||$('#skin-dialog').open||$('#guestbook-dialog').open||$('#hs-summary').open;
+  const isDialog=()=>guide.open||manual.open||$('#room-dialog').open||$('#chat-dialog').open||$('#skin-dialog').open||$('#guestbook-dialog').open||$('#assistant-dialog').open||$('#hs-summary').open;
   let lastMapX=NaN,lastMapZ=NaN,lastMapYaw=NaN,lastMapIndex=-1,lastMapPeers='';
   const map=(full=false)=>{
     let s=ground()?walker:orbit;
@@ -627,7 +628,7 @@ async function start(){
       dirty=true;
     },
     onForceMode({phase:ph,role,roleChanged}){
-      for(const d of [guide,manual,skinDialog,$('#guestbook-dialog'),$('#room-dialog')])if(d?.open)d.close();
+      for(const d of [guide,manual,skinDialog,$('#guestbook-dialog'),$('#assistant-dialog'),$('#room-dialog')])if(d?.open)d.close();
       cancel();resetFreeFlight();seated=null;beforeSeat=null;jump=-1;followDepth=0;keys.clear();stopStick();
       if(ph==='hiding'){
         if(role==='spectator'){
@@ -701,6 +702,18 @@ async function start(){
     prepare(){releaseLook();cancel();keys.clear();stopStick();touchLift=0;lastSpace=-Infinity},
     onClosed(){keys.clear();canvas.focus({preventScroll:true})},
     getDefaultName:()=>multiplayer.getName(),
+    toast,
+  });
+  const assistant=createAssistant({
+    dialog:$('#assistant-dialog'),
+    prepare(){releaseLook();cancel();keys.clear();stopStick();touchLift=0;lastSpace=-Infinity},
+    onClosed(){keys.clear();canvas.focus({preventScroll:true})},
+    getContext:()=>({spot:spots[index]?.name||'校园全景',timeLabel:['晴日','日落','晚自习','跟随本地时间'][time]||'晴日'}),
+    canNavigate:()=>!hideSeek.isActive()||hideSeek.isSpectator(),
+    onNavigateSpot(name){
+      const idx=spots.findIndex(s=>s.name===name||s.name.includes(name));
+      if(idx>=0)select(idx);
+    },
     toast,
   });
   const radians=2*PI;
@@ -865,7 +878,7 @@ async function start(){
           if(x>=55&&x<=innerWidth-55&&y>=165&&y<=innerHeight-edge&&
              !(x>innerWidth-245&&y>innerHeight-230)){
             let skip=false;
-            if(i===-2){
+            if(i===-2||i===-3){
               if(ground()&&origin.distanceTo(anchor)>36)skip=true;
               else if(!ground()&&index!==20&&index!==1&&origin.distanceTo(anchor)>62)skip=true;
             }else if(i===10){
@@ -906,6 +919,11 @@ async function start(){
     gbPin.onclick=()=>guestbook.open();
     $('#markers').append(gbPin);
     pins.unshift({element:gbPin,anchor:v(entryDisplay.notice.x,2.35,entryDisplay.notice.z),i:-2});
+    const asPin=document.createElement('button');
+    asPin.className='pin';asPin.innerHTML='<span>校园咨询台</span>';
+    asPin.onclick=()=>assistant.open();
+    $('#markers').append(asPin);
+    pins.unshift({element:asPin,anchor:v(entryDisplay.infoDesk.x,entryDisplay.infoDesk.top+.22,entryDisplay.infoDesk.z),i:-3});
   }
   const mapViewport=large.parentElement,zoomButton=$('#map-zoom');
   function centerMap(){
@@ -947,6 +965,7 @@ async function start(){
     toast(on?(light.preset()===2?'已开启晚自习虫鸣与微风声景':'已开启校园微风与鸟鸣声景'):'已关闭校园声景');
   };
   $('#guestbook-btn').onclick=()=>guestbook.open();
+  $('#assistant-btn').onclick=()=>assistant.open();
   function buildShareUrl(){
     const url=new URL(location.href);url.search='';url.hash='';
     const n1=v=>String(Math.round(v*10)/10),n2=v=>String(Math.round(v*100)/100);
@@ -1127,6 +1146,7 @@ async function start(){
     if(e.code==='KeyN'&&!hideSeek.isActive())applyTimeMode(time+1,true);
     if(e.code==='KeyB')$('#audio').click();
     if(e.code==='KeyG')guestbook.open();
+    if(e.code==='KeyK')assistant.open();
     if(e.code==='KeyP'&&!hideSeek.isActive()){pomodoro.toggle();updateUI()}
     if(e.code==='KeyL')$('#share').click();
     if(e.code==='BracketLeft'&&!hideSeek.isActive())select(index-1,spots[index].indoor?returnView:mode);

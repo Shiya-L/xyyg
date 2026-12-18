@@ -15,6 +15,7 @@ export const entryDisplay={
   // makes the four cases run nearly square to the LED, on the same island.
   // This is an estimated joint fit, not an exact surveyed distance.
   notice:{x:9.14,z:-41.52,yaw:1.60,step:2.105,top:2.33},
+  infoDesk:{x:-6.7,z:-39.8,yaw:.45,top:2.42},
   // The original six stones stay along the road beside the LED.
   stones:Array.from({length:6},(_,i)=>[3.12+i*2.1,-36.32]),
   pole:[5.52,-38.03],

@@ -8,6 +8,7 @@ DynamicUser=yes
 StateDirectory=xyyg
 WorkingDirectory=/opt/xyyg/current
 EnvironmentFile=/etc/xyyg/xyyg.env
+EnvironmentFile=-/etc/xyyg/assistant.env
 ExecStart=/usr/local/lib/xyyg/node /opt/xyyg/current/serve.mjs
 Restart=on-failure
 RestartSec=3

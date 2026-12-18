@@ -5,6 +5,7 @@ import {dirname, extname, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {WebSocket, WebSocketServer} from 'ws';
 import {HIDE_DEFAULTS, normalizeHideOptions, zoneAt} from './src/hide-seek-zones.js';
+import {buildSystemPrompt, extractGoto, matchLocalFaq} from './src/assistant-knowledge.js';
 
 const alphabet='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const codePattern=/^[2-9A-HJ-NP-Z]{6}$/;
@@ -97,11 +98,65 @@ function toFsPath(value){
 export function createCampusServer(options={}){
   const defaultGuestbook=process.env.GUESTBOOK_FILE||(process.env.STATE_DIRECTORY?resolve(process.env.STATE_DIRECTORY,'guestbook.json'):resolve('.cache/guestbook.json'));
   const {root=new URL('./dist',import.meta.url),guestbookFile=defaultGuestbook,
+    knowledgeFile=new URL('./data/campus-knowledge.md',import.meta.url),
+    deepseekApiKey=(process.env.DEEPSEEK_API_KEY||'').trim(),
+    deepseekBaseUrl=(process.env.DEEPSEEK_BASE_URL||'https://api.deepseek.com').replace(/\/+$/,''),
+    deepseekModel=(process.env.DEEPSEEK_MODEL||'deepseek-chat').trim(),
+    assistantFetch=globalThis.fetch,
+    assistantPerMin=Number(process.env.ASSISTANT_PER_MIN||6),
+    assistantDailyCap=Number(process.env.ASSISTANT_DAILY_CAP||500),
     guestbookIntervalMs=10000,hideSec=HIDE_DEFAULTS.hideSec,maxClients,maxRooms,maxPeers,
     resumeMs,heartbeatMs,chatIntervalMs,syncHz}={...readSettings({}),...options};
   const rootDir=toFsPath(root);
   const assetsDir=resolve(rootDir,'assets');
+  const knowledgePath=knowledgeFile?toFsPath(knowledgeFile):null;
   const fileCache=new Map();
+
+  let cachedSystemPrompt=null,cachedKnowledgeMtime=0;
+  async function getSystemPrompt(){
+    if(knowledgePath){
+      try{
+        const info=await stat(knowledgePath);
+        if(cachedSystemPrompt&&info.mtimeMs===cachedKnowledgeMtime)return cachedSystemPrompt;
+        const raw=await readFile(knowledgePath,'utf8');
+        cachedKnowledgeMtime=info.mtimeMs;
+        cachedSystemPrompt=buildSystemPrompt(raw);
+        return cachedSystemPrompt;
+      }catch{}
+    }
+    return cachedSystemPrompt??=buildSystemPrompt('新野县第一高级中学（新野一高），校训：敦品励学 · 自强不息。');
+  }
+  const assistantHits=new Map(); // ip -> number[] timestamps in last 60s
+  let assistantDay='',assistantDayCount=0;
+  function beijingClock(){
+    const d=new Date(Date.now()+8*3600000);
+    return {
+      day:d.toISOString().slice(0,10),
+      hm:String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0'),
+    };
+  }
+  function checkAssistantQuota(ip,now){
+    const {day}=beijingClock();
+    if(day!==assistantDay){assistantDay=day;assistantDayCount=0}
+    if(assistantDailyCap>0&&assistantDayCount>=assistantDailyCap){
+      return {ok:false,status:429,error:'小助手今天回答太多问题去充会儿电啦，明天再来找我吧！'};
+    }
+    const prev=(assistantHits.get(ip)||[]).filter(t=>now-t<60000);
+    if(assistantPerMin>0&&prev.length>=assistantPerMin){
+      assistantHits.set(ip,prev);
+      return {ok:false,status:429,error:'提问有点快啦，稍微歇几秒再问我吧！'};
+    }
+    prev.push(now);
+    assistantHits.set(ip,prev);
+    if(assistantHits.size>1024){
+      for(const [k,arr] of assistantHits)if(!arr.some(t=>now-t<60000))assistantHits.delete(k);
+    }
+    assistantDayCount++;
+    return {ok:true};
+  }
+  function sseWrite(res,obj){
+    if(!res.writableEnded)res.write('data: '+JSON.stringify(obj)+'\n\n');
+  }
 
   let guestbook=null;
   let guestbookSave=Promise.resolve();
@@ -271,6 +326,110 @@ export function createCampusServer(options={}){
         if(list.length>500)list.length=500;
         saveGuestbook(list);
         jsonResponse(res,201,{entry});
+        return;
+      }
+      res.writeHead(405,{Allow:'GET, HEAD, POST'}).end();
+      return;
+    }
+    if(pathname==='/api/assistant'){
+      if(['GET','HEAD'].includes(req.method)){
+        jsonResponse(res,200,{
+          enabled:!!deepseekApiKey,
+          mode:deepseekApiKey?'deepseek':'local',
+          model:deepseekApiKey?deepseekModel:'local-faq',
+        },req.method);
+        return;
+      }
+      if(req.method==='POST'){
+        const ip=clientKey(req),now=Date.now();
+        let body;
+        try{body=await readJsonBody(req,8192)}
+        catch(err){jsonResponse(res,err.status||400,{error:'请求格式不正确。'});return}
+        const question=chatText(body?.message,160);
+        if(!question){jsonResponse(res,400,{error:'请先输入想问的问题。'});return}
+        const quota=checkAssistantQuota(ip,now);
+        if(!quota.ok){jsonResponse(res,quota.status,{error:quota.error});return}
+        const spotName=chatText(body?.context?.spot,32);
+        const timeLabel=chatText(body?.context?.timeLabel,24);
+        const rawHistory=Array.isArray(body?.history)?body.history.slice(-8):[];
+        const history=[];
+        for(const item of rawHistory){
+          if(!item||(item.role!=='user'&&item.role!=='assistant'))continue;
+          const content=chatText(item.content,240);
+          if(content)history.push({role:item.role,content});
+        }
+        res.writeHead(200,{
+          'Content-Type':'text/event-stream; charset=utf-8',
+          'Cache-Control':'no-store',
+          'Connection':'keep-alive',
+          'X-Accel-Buffering':'no',
+          'X-Content-Type-Options':'nosniff',
+        });
+        if(!deepseekApiKey){
+          const local=matchLocalFaq(question);
+          sseWrite(res,{delta:local.reply});
+          sseWrite(res,{done:true,clean:local.reply,goto:local.goto,source:'local'});
+          res.end();
+          return;
+        }
+        const controller=new AbortController();
+        const timeout=setTimeout(()=>controller.abort(),25000);
+        req.on('close',()=>controller.abort());
+        try{
+          const systemPrompt=await getSystemPrompt();
+          const {hm}=beijingClock();
+          const ctxBits=[spotName&&`当前位置：${spotName}`,timeLabel&&`时段：${timeLabel}`,`北京时间：${hm}`].filter(Boolean);
+          const userContent=ctxBits.length?`[${ctxBits.join(' | ')}]\n${question}`:question;
+          const upstream=await assistantFetch(`${deepseekBaseUrl}/chat/completions`,{
+            method:'POST',
+            headers:{
+              'Content-Type':'application/json',
+              'Authorization':`Bearer ${deepseekApiKey}`,
+            },
+            body:JSON.stringify({
+              model:deepseekModel,
+              stream:true,
+              max_tokens:300,
+              temperature:.65,
+              messages:[{role:'system',content:systemPrompt},...history,{role:'user',content:userContent}],
+            }),
+            signal:controller.signal,
+          });
+          if(!upstream.ok||!upstream.body)throw new Error('Upstream '+upstream.status);
+          const reader=upstream.body.getReader();
+          const decoder=new TextDecoder();
+          let buf='',full='';
+          while(true){
+            const {value,done}=await reader.read();
+            if(done)break;
+            buf+=decoder.decode(value,{stream:true});
+            const lines=buf.split('\n');
+            buf=lines.pop()||'';
+            for(const line of lines){
+              const trimmed=line.trim();
+              if(!trimmed.startsWith('data:'))continue;
+              const payload=trimmed.slice(5).trim();
+              if(!payload||payload==='[DONE]')continue;
+              let parsed;try{parsed=JSON.parse(payload)}catch{continue}
+              const piece=parsed?.choices?.[0]?.delta?.content;
+              if(typeof piece==='string'&&piece){
+                full+=piece;
+                sseWrite(res,{delta:piece});
+              }
+            }
+          }
+          const {clean,goto}=extractGoto(full);
+          sseWrite(res,{done:true,clean:clean||'我暂时没组织好回答，换个校园问题再试试吧～',goto,source:'deepseek'});
+        }catch(err){
+          if(!res.writableEnded){
+            const fallback=matchLocalFaq(question);
+            sseWrite(res,{delta:fallback.reply,replace:true});
+            sseWrite(res,{done:true,clean:fallback.reply,goto:fallback.goto,source:'local'});
+          }
+        }finally{
+          clearTimeout(timeout);
+          if(!res.writableEnded)res.end();
+        }
         return;
       }
       res.writeHead(405,{Allow:'GET, HEAD, POST'}).end();

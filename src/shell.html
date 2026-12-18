@@ -29,6 +29,7 @@
     <button class="glass circle" id="time" aria-label="切换时间" data-tip="切换时段" data-key="N"><i data-i="sun"></i></button>
     <button class="glass circle" id="audio" aria-label="校园声景" aria-pressed="false" data-tip="校园声景" data-key="B"><i data-i="soundOff"></i></button>
     <button class="glass circle" id="guestbook-btn" aria-label="校友留言墙" aria-haspopup="dialog" data-tip="校友留言墙" data-key="G"><i data-i="wall"></i></button>
+    <button class="glass circle" id="assistant-btn" aria-label="校园咨询台" aria-haspopup="dialog" data-tip="校园咨询台 · 小新" data-key="K"><i data-i="bot"></i></button>
     <button class="glass circle" id="share" aria-label="分享当前坐标" data-tip="复制坐标短链" data-key="L"><i data-i="share"></i></button>
     <button class="glass circle" id="tags" aria-label="显示地标" aria-pressed="true" data-tip="显示/隐藏地标"><i data-i="pin"></i></button>
     <button class="glass circle" id="help" aria-label="操作说明与快捷键" data-tip="快捷键与说明" data-key="?"><i data-i="help"></i></button>
@@ -234,6 +235,27 @@
     </form>
   </div>
 </dialog>
+<dialog id="assistant-dialog" aria-labelledby="as-title">
+  <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>
+  <div class="as-head">
+    <h2 id="as-title">校园咨询台 · 小新</h2>
+    <span id="as-badge" data-mode="local">本地导览</span>
+  </div>
+  <p class="as-intro">南门广场西侧 AI 导览小助手，可问新野一高建筑导览、功能玩法或直接让小新带你逛校园。</p>
+  <div id="as-chips" class="as-chips">
+    <button type="button" data-q="介绍一下新野一高">介绍一下新野一高</button>
+    <button type="button" data-q="19班在哪？怎么开番茄钟？">19 班与番茄钟</button>
+    <button type="button" data-q="怎么玩深夜手电躲猫猫？">深夜手电躲猫猫</button>
+    <button type="button" data-q="有哪些常用快捷键和隐藏玩法？">快捷键与玩法</button>
+  </div>
+  <ul id="as-messages" class="as-messages" aria-live="polite"></ul>
+  <form id="as-form" class="as-form">
+    <input id="as-input" type="text" maxlength="160" placeholder="问点校园问题，如：红楼和图书馆在哪？" autocomplete="off">
+    <button type="submit" id="as-send">发送</button>
+    <button type="button" id="as-clear" title="清空当前对话">清空</button>
+  </form>
+  <p id="as-status" class="as-status" role="status"></p>
+</dialog>
 <dialog id="hs-summary" aria-labelledby="hs-sum-winner">
   <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>
   <h2 id="hs-sum-winner">本局结束</h2>
@@ -268,6 +290,7 @@
         <div><dt><kbd>B</kbd></dt><dd>开关校园声景（微风鸟鸣 / 晚自习虫鸣）</dd></div>
         <div><dt><kbd>P</kbd></dt><dd>打开或收起 19 班晚自习番茄钟</dd></div>
         <div><dt><kbd>G</kbd></dt><dd>打开读报栏「校友留言墙」</dd></div>
+        <div><dt><kbd>K</kbd></dt><dd>打开「校园咨询台 · 小新」问答</dd></div>
         <div><dt><kbd>L</kbd></dt><dd>复制当前坐标直达短链</dd></div>
         <div><dt><kbd>T</kbd></dt><dd>联机房间公屏聊天</dd></div>
         <div><dt><kbd>H</kbd> / <kbd>?</kbd></dt><dd>隐藏界面（纯净截屏）/ 打开本说明</dd></div>

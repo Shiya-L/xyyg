@@ -282,3 +282,66 @@ try{
   for(const socket of hsSockets)if(socket.readyState!==WebSocket.CLOSED)socket.terminate();
   await hsApp.close();
 }
+
+// Campus Assistant (/api/assistant) tests: local FAQ fallback, mocked DeepSeek SSE stream & [前往:...] parsing, and rate limit
+const asLocalApp=createCampusServer({...readSettings({MAX_CLIENTS:'4',MAX_ROOMS:'1',MAX_PEERS:'2'}),guestbookFile:null,deepseekApiKey:'',assistantPerMin:2});
+const asMockApp=createCampusServer({
+  ...readSettings({MAX_CLIENTS:'4',MAX_ROOMS:'1',MAX_PEERS:'2'}),
+  guestbookFile:null,
+  deepseekApiKey:'sk-test-mock',
+  deepseekModel:'deepseek-chat',
+  assistantPerMin:5,
+  assistantFetch:async(url,init)=>{
+    assert.match(String(url),/\/chat\/completions$/);
+    assert.equal(init.headers.Authorization,'Bearer sk-test-mock');
+    const sent=JSON.parse(init.body);
+    assert.equal(sent.stream,true);
+    assert.equal(sent.messages[0].role,'system');
+    assert.match(sent.messages[0].content,/新野县第一高级中学/);
+    const chunks=[
+      'data: '+JSON.stringify({choices:[{delta:{content:'你好同学！19班在东侧崇学楼。'}}]})+'\n\n',
+      'data: '+JSON.stringify({choices:[{delta:{content:'[前往:高三（19）班]'}}]})+'\n\n',
+      'data: [DONE]\n\n',
+    ];
+    const stream=new ReadableStream({
+      start(ctrl){
+        for(const c of chunks)ctrl.enqueue(new TextEncoder().encode(c));
+        ctrl.close();
+      }
+    });
+    return new Response(stream,{status:200,headers:{'Content-Type':'text/event-stream'}});
+  }
+});
+try{
+  asLocalApp.server.listen(0,'127.0.0.1');
+  await once(asLocalApp.server,'listening');
+  const localOrigin='http://127.0.0.1:'+asLocalApp.server.address().port;
+  const st0=await (await fetch(localOrigin+'/api/assistant')).json();
+  assert.equal(st0.enabled,false);
+  assert.equal(st0.mode,'local');
+  const r1=await fetch(localOrigin+'/api/assistant',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:'19班在哪？'})});
+  assert.equal(r1.status,200);
+  const t1=await r1.text();
+  assert.match(t1,/高三（19）班/);
+  assert.match(t1,/"source":"local"/);
+  await fetch(localOrigin+'/api/assistant',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:'红楼在哪'})});
+  const r3=await fetch(localOrigin+'/api/assistant',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:'第三次触发限流'})});
+  assert.equal(r3.status,429);
+
+  asMockApp.server.listen(0,'127.0.0.1');
+  await once(asMockApp.server,'listening');
+  const mockOrigin='http://127.0.0.1:'+asMockApp.server.address().port;
+  const st1=await (await fetch(mockOrigin+'/api/assistant')).json();
+  assert.equal(st1.enabled,true);
+  assert.equal(st1.mode,'deepseek');
+  const rds=await fetch(mockOrigin+'/api/assistant',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:'带我去19班',context:{spot:'校园全景',timeLabel:'晚自习'}})});
+  assert.equal(rds.status,200);
+  const tds=await rds.text();
+  assert.match(tds,/"source":"deepseek"/);
+  assert.match(tds,/"goto":"高三（19）班"/);
+  assert.doesNotMatch(tds,/"clean":"[^"]*\[前往/);
+  console.log('Assistant: local FAQ fallback, per-minute rate limit, DeepSeek SSE streaming and landmark tag extraction passed.');
+}finally{
+  await asLocalApp.close();
+  await asMockApp.close();
+}

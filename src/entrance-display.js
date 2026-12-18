@@ -414,9 +414,57 @@ function forecourt(k,tar,modeled){
   k.slab(-24,-35.89,32,.22,0xb8ae9c,.1);
 }
 
+function infoDesk(k){
+  const {x,z,yaw}=entryDisplay.infoDesk;
+  const c=Math.cos(yaw),s=Math.sin(yaw);
+  const X=(u,t)=>x+u*c+t*s,Z=(u,t)=>z-u*s+t*c;
+  const B=(u,y,t,w,h,d,col)=>k.box(X(u,t),y,Z(u,t),w,h,d,col,yaw);
+  // Granite base, school-green counter, wooden top, and slim canopy frame
+  B(0,.15,0,2.52,.14,1.34,0xb8b2a6);
+  B(0,.66,.12,2.14,.88,.76,0x1f4f49);
+  B(0,1.12,.14,2.24,.07,.86,0xe8dec8);
+  B(0,.66,.51,1.88,.62,.03,0x143330);
+  // Front illuminated signboard
+  const frontMat=new T.MeshBasicMaterial({map:canvasMap(512,192,(ctx,w,h)=>{
+    const g=ctx.createLinearGradient(0,0,w,h);
+    g.addColorStop(0,'#133a36');g.addColorStop(1,'#1e5a50');
+    ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle='#ffd992';ctx.lineWidth=6;ctx.strokeRect(10,10,w-20,h-20);
+    ctx.fillStyle='#ffe8b4';ctx.textAlign='center';ctx.font='bold 42px SimSun,serif';
+    ctx.fillText('校园咨询台',w/2,84);
+    ctx.fillStyle='#a8f0dc';ctx.font='bold 24px "Microsoft YaHei",sans-serif';
+    ctx.fillText('AI 导览小助手 · 小新（按 K 提问）',w/2,138);
+  })});
+  k.panel(X(0,.535),0.68,Z(0,.535),1.82,.58,yaw,frontMat);
+  // Canopy posts and roof
+  for(const side of [-1.06,1.06]){
+    B(side,1.32,-.32,.08,2.2,.08,0x495b59);
+  }
+  B(0,2.42,-.06,2.44,.08,1.22,0x234c47);
+  B(0,2.48,-.06,2.48,.04,1.26,0xdacfb9);
+  // Mini sloped touchscreen console on desk
+  B(.52,1.22,.16,.44,.16,.28,0x273538);
+  B(.52,1.28,.22,.36,.08,.18,0x7ce6d8);
+  // Cute blocky campus guide robot "XiaoXin" perched behind the counter
+  const rx=-.28,rt=-.18;
+  B(rx,.86,rt,.46,.56,.34,0xf3f6f2); // torso
+  B(rx,.90,rt+.175,.10,.26,.02,0xd85d3c); // school tie
+  B(rx,1.36,rt,.48,.42,.40,0xf8faf7); // head
+  B(rx,1.36,rt+.205,.38,.22,.02,0x12272c); // visor
+  B(rx-.09,1.37,rt+.22,.07,.07,.015,0x64ffe4); // left glowing eye
+  B(rx+.09,1.37,rt+.22,.07,.07,.015,0x64ffe4); // right glowing eye
+  B(rx,1.60,rt,.54,.06,.46,0x1f4f49); // cap brim
+  B(rx,1.69,rt,.035,.16,.035,0x93a8a5); // antenna
+  B(rx,1.79,rt,.08,.08,.08,0xffdb8a); // glowing beacon tip
+  B(rx-.31,.94,rt,.12,.38,.14,0x2c6e63); // left arm
+  B(rx+.31,1.06,rt+.08,.12,.38,.14,0x2c6e63); // raised waving right arm
+  k.block(x,z,2.4,1.35,2.55);
+  k.shadow(x,z,3.1,2.0,.15);
+}
+
 export function entranceDisplay(k,g,tree,tar,modeled=false,led=null){
   const activeLed=led||createLedDisplay();
-  forecourt(k,tar,modeled);display(k,modeled,activeLed.legacyMaterial);noticeBoards(k,modeled);bollards(k,modeled);
+  forecourt(k,tar,modeled);display(k,modeled,activeLed.legacyMaterial);noticeBoards(k,modeled);bollards(k,modeled);infoDesk(k);
   // Narrow yellow sleeve and mast stay on the screen island.
   const [px,pz]=entryDisplay.pole;
   if(!modeled){
