@@ -138,5 +138,13 @@ export function createTafi(scene,model){
       leg(side,f.legs[i],.14+.10*motion,.24+.19*motion);
     }
   }
-  return {root,meshCount,boneCount:joints.size,get action(){return action},pose,sitPose,flyPose,look};
+  function hugPose(w,spread){
+    for(const side of sides){
+      const a=side.arm.rotation,e=side.elbow.rotation,s=side.sign;
+      // Tafi's authored front is +Z; turn only the upper limbs.
+      a.x+=(-1.12-a.x)*w;a.z+=(s*(.30+.26*spread)-a.z)*w;
+      e.x+=(-.27-e.x)*w;e.y+=(-s*(.94-.51*spread)-e.y)*w;
+    }
+  }
+  return {root,hugPose,meshCount,boneCount:joints.size,get action(){return action},pose,sitPose,flyPose,look};
 }

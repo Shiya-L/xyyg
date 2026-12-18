@@ -2,7 +2,7 @@ import {wornConcrete} from './pavement.js';
 import {canvasMap} from './kit.js';
 import {courtGate} from './site-plan.js';
 import * as THREE from 'three';
-import {meshRuns,fenceHeight,eastFence,fieldAccess} from './field-access.js';
+import {meshRuns,fenceHeight,eastFence,fieldAccess,athletics,athleticsShiftX} from './field-access.js';
 
 const PI = Math.PI, TAU = PI * 2, surface = 0.10;
 const sides = [-1, 1], white = 0xf7f2df;
@@ -337,10 +337,10 @@ export function buildSports(scene, block, mark, modeled=false, surfaces=null) {
     }
   }
   // Amap imagery: the only oval inside the listed campus boundary.
-  const trackX = -217.5, trackZ = -98;
-  pavement(group, '田径场', trackX, trackZ, 94, 178, c => track(c, false));
+  const {x:trackX,z:trackZ,width:trackW,depth:trackD,standX}=athletics;
+  pavement(group, '田径场', trackX, trackZ, trackW, trackD, c => track(c, false));
   for (const side of sides) goal(trackX-2.1,trackZ+4+side*56, side, false);
-  stand(-267.6,trackZ+5.5,false,trackZ);
+  stand(standX,trackZ+5.5,false,trackZ);
   // Hard courts immediately north of the track. Individual lines are schematic.
   courts(-220,-226,102,59,6,false);
   delete group.userData.surfaceSet;
@@ -412,7 +412,6 @@ export function buildSports(scene, block, mark, modeled=false, surfaces=null) {
     box(-168,1.59,z,.15,3.18,.15,0x2e5342);
     box(-169.07,2.81,z-s*.215,2.24,.084,.073,0x294d3c,new THREE.Quaternion().setFromAxisAngle(up,-s*.197));
   }
-  if(modeled)block(-169.16,-221.94,.62,.60,1.10);
   // A low wall with painted runners and cyclists on the far side of the courts.
   const mural=new THREE.MeshLambertMaterial({map:canvasMap(1536,192,c=>{
     c.fillStyle='#c8bda9';c.fillRect(0,0,1536,192);
@@ -467,7 +466,7 @@ export function buildSports(scene, block, mark, modeled=false, surfaces=null) {
     }
   }
   for(let i=0;i<25;i++){
-    const z=-16-i*6.76,x=-170.2;
+    const z=-16-i*6.76,x=-170.2+athleticsShiftX;
     if(fieldAccess.some(g=>Math.abs(z-g.z)<g.width/2+.3))continue;
     box(x,.013,z,.24,.026,1.01,0xa2a89a);
     box(x,.031,z,.17,.012,.9,0x404c46);

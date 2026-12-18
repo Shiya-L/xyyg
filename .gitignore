@@ -42,3 +42,14 @@ Desktop.ini
 # 未用于离线构建的早期角色原型
 /src/sourced-walker.js
 /src/assets/casual-walker.glb
+
+# Personal likenesses and image references: no public export.
+/blender/classroom19-white-standing/
+/blender/seated-white-shirt/
+/blender/writing-portrait/
+/blender/standing-portrait/
+/blender/standing-portrait-v2/
+/blender/portrait-head-study/
+
+# Per-computer player asset; not part of a public build.
+/blender/naiwa-player/

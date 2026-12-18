@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {createPlayerHug} from './player-hug.js';
 import {makeWalker} from './walker.js';
 
 const $=s=>document.querySelector(s);
@@ -15,7 +16,7 @@ function nametag(scene,name){
   return {tag,dispose(){tag.removeFromParent();mat.dispose();tex.dispose()}};
 }
 
-export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onChatClosed}){
+export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onChatClosed,getSkin,handleLocalChat=()=>false}){
   const dialog=$('#room-dialog'),trigger=$('#room-toggle'),name=$('#room-name'),code=$('#room-code');
   const create=$('#room-create'),join=$('#room-join'),leave=$('#room-leave'),copy=$('#room-copy');
   const controls=$('#room-controls'),active=$('#room-active'),status=$('#room-message'),badge=$('#room-badge'),form=$('#room-form');
@@ -40,7 +41,12 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
     updateFeed();
   }
   function openChat(){
-    if(!room||retryCount||socket?.readyState!==WebSocket.OPEN||!canOpenChat())return false;
+    if(chat.open||!canOpenChat())return false;
+    const online=!!room&&!retryCount&&socket?.readyState===WebSocket.OPEN;
+    chat.setAttribute('aria-label',online?'房间聊天':'本地输入');
+    chatInput.placeholder=online?'输入消息，回车发送':'本地输入 · 未联机';
+    chatInput.setAttribute('aria-label',online?'房间公屏':'本地输入');
+    chatForm.querySelector('button[type=submit]').textContent=online?'发送':'确认';
     prepare();chatInput.value='';composing=false;chat.showModal();
     document.body.classList.add('chat-open');updateFeed();
     chatInput.focus({preventScroll:true});return true;
@@ -53,19 +59,23 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
   chat.addEventListener('close',()=>{
     if(chat.open)return;
     composing=false;chatInput.value='';document.body.classList.remove('chat-open');
-    updateFeed();if(room)onChatClosed();
+    updateFeed();onChatClosed();
   });
   chatForm.addEventListener('submit',e=>{
     e.preventDefault();
-    if(composing||!room||retryCount||socket?.readyState!==WebSocket.OPEN)return;
-    const text=chatInput.value.trim();
-    if(text)socket.send(JSON.stringify({type:'chat',text}));
-    chat.close();
+    if(composing||!chat.open)return;
+    const raw=chatInput.value,text=raw.trim();
+    // Never relay or render any hidden or unknown slash command.
+    if(handleLocalChat(raw)||text.startsWith('/')){chatInput.value='';chat.close();return;}
+    if(text&&room&&!retryCount&&socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'chat',text}));
+    chatInput.value='';chat.close();
   });
   let socket=null, room='',lastSent=0,nextSync=0,lastBody='';
   let resumeToken='', maxPeers=8, retryCount=0, retryTimer, watchdog;
   let syncInterval=1000/15, heartbeatTimeout=40000, resumeMs=60000, retryUntil=0;
   code.value=invite.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
+  const hugs=createPlayerHug({peers,dirty,say:text=>showLine('',text),
+    send:message=>{if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(message))}});
   const update=()=>{
     const connected=!!room,waiting=!!socket&&!connected;
     chatToggle.hidden=!connected||retryCount>0;
@@ -83,21 +93,23 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
   const notice=msg=>{status.textContent=msg};
   function remove(id){
     const peer=peers.get(id);if(!peer)return;
-    peer.actor.dispose();peer.label.dispose();peers.delete(id);dirty();
+    hugs.remove(id);peer.actor.dispose();peer.label.dispose();peers.delete(id);dirty();
   }
   function clearPeers(){for(const id of peers.keys())remove(id)}
   function stop(message){
     clearTimeout(retryTimer);clearTimeout(watchdog);
     retryCount=0;resumeToken='';
-    const old=socket;socket=null;room='';lastSent=nextSync=0;lastBody='';
+    hugs.reset();const old=socket;socket=null;room='';lastSent=nextSync=0;lastBody='';
     if(old&&old.readyState<WebSocket.CLOSING)old.close(1000);
     if(chat.open)chat.close();
     clearTimeout(chatTimer);chatRecent=false;feed.replaceChildren();updateFeed();
     clearPeers();notice(message);update();
   }
   function remember(p){
-    if(!p?.id||typeof p.name!=='string'||peers.has(p.id))return;
-    peers.set(p.id,{name:p.name,actor:makeWalker(scene),label:nametag(scene,p.name),target:null,current:null});
+    if(!p?.id||typeof p.name!=='string')return;
+    const peer=peers.get(p.id);
+    if(peer){peer.hug=p.hug===true;peer.actor.setSkin(p.skin);if(p.state)sync(p.id,p.state);dirty();return}
+    peers.set(p.id,{hug:p.hug===true,name:p.name,actor:makeWalker(scene,p.skin),label:nametag(scene,p.name),target:null,current:null});
     if(p.state)sync(p.id,p.state);
   }
   function sync(id,state){
@@ -118,7 +130,7 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
     connect({type,name:nickname,code:token,resumable:true});
   }
   function reconnect(){
-    if(!retryCount)retryUntil=Date.now()+resumeMs;
+    hugs.reset();if(!retryCount)retryUntil=Date.now()+resumeMs;
     const remaining=retryUntil-Date.now();
     if(!resumeToken||remaining<=0){
       stop('连接已断开，请重新加入房间。');
@@ -154,7 +166,7 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
     }
     armTimeout(6000);
     conn.addEventListener('open',()=>{
-      if(conn===socket)conn.send(JSON.stringify(request));
+      if(conn===socket)conn.send(JSON.stringify({...request,skin:getSkin(),features:[hugs.capability]}));
     });
     conn.addEventListener('message',event=>{
       if(conn!==socket)return;
@@ -162,7 +174,7 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
       if(p.type==='error'){stop(p.message);return}
       if(p.type==='heartbeat'){armTimeout(heartbeatTimeout);return}
       if(p.type==='joined'){
-        clearTimeout(watchdog);
+        clearTimeout(watchdog);hugs.join(p);
         resumeToken=p.token??'';
         resumeMs=p.resumeMs??60000;
         syncInterval=1000/(p.syncHz??15);
@@ -171,17 +183,20 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
         maxPeers=p.maxPeers??8;
         retryCount=0;lastSent=nextSync=0;lastBody='';
         room=p.code;code.value=room;
-        p.peers.forEach(remember);
+        p.peers.forEach(remember);sendSkin();
         if(request.type==='resume'){
           notice('已重新连接房间 '+room+'。');
         }else{
           onJoined(p.slot);
           notice('已进入房间 '+room+'。再点一次「联机」可查看房间码。');
+          if(p.features?.includes(hugs.capability))showLine('','靠近同学按 G 可邀请拥抱，对方按 G 才开始。');
           dialog.close();
         }
         update();
-      }else if(p.type==='peer'){remember(p);update()}
+      }else if(room&&typeof p.type==='string'&&p.type.startsWith('hug-'))hugs.event(p);
+      else if(p.type==='peer'){remember(p);update()}
       else if(p.type==='pose')sync(p.id,p.state);
+      else if(p.type==='skin'){peers.get(p.id)?.actor.setSkin(p.skin);dirty()}
       else if(room&&p.type==='chat'&&typeof p.name==='string')showLine(p.name,p.text);
       else if(room&&p.type==='chat-notice')showLine('',p.text);
       else if(p.type==='left'){remove(p.id);update()}
@@ -205,20 +220,26 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
   });
   addEventListener('pagehide',()=>stop(''));
   update();
+  function sendSkin(){
+    if(room&&socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'skin',skin:getSkin()}));
+  }
   return {
-    openChat,
+    openChat,sendSkin,
+    pressHug(state){if(!room||retryCount)return false;hugs.press(state);return true},
+    declineHug(){hugs.decline()},poseLocalHug(actor){hugs.applyLocal(actor)},
     tick(now,dt,state){
       if(!room||retryCount||socket?.readyState!==WebSocket.OPEN)return false;
+      const localState=now>=nextSync||hugs.active()?state():null;
       if(now>=nextSync){
         nextSync=nextSync && now-nextSync<syncInterval ? nextSync+syncInterval : now+syncInterval;
-        const body=JSON.stringify({type:'pose',state:state()});
+        const body=JSON.stringify({type:'pose',state:localState});
         if((body!==lastBody||now-lastSent>=1000)&&socket.bufferedAmount<4096){
           socket.send(body);lastBody=body;lastSent=now;
         }
       }
-      let redraw=false;
+      let redraw=hugs.tick(localState,now);
       const easing=1-Math.exp(-dt*18);
-      for(const p of peers.values()){
+      for(const [id,p] of peers){
         if(!p.current||!p.target)continue;
         const a=p.current,b=p.target,root=p.actor.root;
         const visible=!!b[8], changed=root.visible!==visible;
@@ -232,9 +253,12 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
         }
         if(a[7]!==b[7]||a[9]!==b[9])moved=true;
         a[7]=b[7];a[8]=b[8];a[9]=b[9];
-        if(moved){
+        const active=hugs.playing(id);
+        if(moved||active||p.wasHugging){
           root.position.set(a[0],a[1],a[2]);root.rotation.y=a[3];
           if(a[9])p.actor.sitPose();else if(a[7])p.actor.flyPose(a[4],a[5]);else p.actor.pose(a[4],a[5],a[6]);
+          if(active||p.wasHugging)hugs.apply(id,p.actor);
+          p.wasHugging=active;
           p.label.tag.position.set(a[0],a[1]+(a[9]?1.79:2.04),a[2]);redraw=true;
         }
       }

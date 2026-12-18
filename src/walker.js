@@ -93,7 +93,13 @@ export function makeWalker(scene,initialSkin='classic'){
   function bend(sitting){
     for(let i=0;i<2;i++){standingLegs[i].visible=!sitting;sittingLegs[i].visible=sitting}
   }
-  return {root,setSkin,sitPose(){
+  return {root,setSkin,hugPose(w,spread){
+    // Campus front is -Z. Lift the upper arms forward, then close the embrace.
+    for(let i=0;i<2;i++){
+      const a=arms[i].rotation,sign=i===0?-1:1;
+      a.x+=(1.32-a.x)*w;a.y+=(sign*(.40-.58*spread)-a.y)*w;a.z+=(sign*.18-a.z)*w;
+    }
+  },sitPose(){
     bend(true);root.rotation.x=0;
     for(let i=0;i<2;i++){
       arms[i].rotation.set(-.35,0,0);

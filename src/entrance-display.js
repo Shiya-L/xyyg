@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {canvasMap,PI,v} from './kit.js';
-import {entryDisplay} from './site-plan.js';
+import {entryDisplay,entryRear,entryPlanting,entryGreenHedges,entryGreenJoins} from './site-plan.js';
 
 // The reference captures a vertical programme on a wide, dark LED matrix.
 // Draw the campus graphics locally, with no photographs in the offline file.
@@ -41,19 +41,21 @@ function ledPanel(){
     c.fillStyle='#11172255';
     for(let x=0;x<w;x+=6)c.fillRect(x,0,1,h);
   });
-  return new T.MeshBasicMaterial({map});
+  const material=new T.MeshBasicMaterial({map});
+  material.name='CAMPUS_ENTRY_LED_LEGACY';
+  return material;
 }
 
 function display(k,modeled){
-  const {x,z,yaw:a,width:w,depth:d,top}=entryDisplay;
-  const left=w/2,front=d/2,bottom=2.17,h=top-bottom,mid=bottom+h/2;
+  const {x,z,yaw:a,width:w,depth:d,bottom,top,postOffset,postSpan}=entryDisplay;
+  const left=w/2,front=d/2,h=top-bottom,mid=bottom+h/2;
   const cs=Math.cos(a),sn=Math.sin(a);
   const X=(u,t)=>x+u*cs+t*sn,Z=(u,t)=>z-u*sn+t*cs;
   const B=(u,y,t,l,height,depth,col,cast=false)=>k.box(X(u,t),y,Z(u,t),l,height,depth,col,a,cast);
   k.mark(x,z,w*cs+d*Math.abs(sn),d*cs+w*Math.abs(sn),'screen');
-  for(const u of [-2.72,2.72]){
-    const px=X(u,0),pz=Z(u,0);
-    k.block(px,pz,.64,.64,top+.46);k.shadow(px,pz,2.25,1.84,.157);
+  for(const u of [-postSpan/2,postSpan/2]){
+    const px=X(u,postOffset),pz=Z(u,postOffset);
+    k.block(px,pz,.8,.8,top+.46);k.shadow(px,pz,2.25,1.84,.157);
   }
   if(modeled)return;
   const steel=0x7b8184,trim=0x626b71,edge=0x394347;
@@ -63,11 +65,11 @@ function display(k,modeled){
   const gusset=new T.Shape();
   gusset.moveTo(0,0);gusset.lineTo(.159,0);gusset.lineTo(0,.238);gusset.closePath();
   const fin=new T.ExtrudeGeometry(gusset,{depth:.019,bevelEnabled:false});
-  for(const u of [-2.72,2.72]){
-    const px=X(u,0),pz=Z(u,0);
+  for(const u of [-postSpan/2,postSpan/2]){
+    const px=X(u,postOffset),pz=Z(u,postOffset);
     const ring=(y,r,h,c)=>k.push(post,metal,px,y,pz,r,h,r,c);
     ring((bottom+.16)/2,.29,bottom-.14,steel);
-    ring(.178,.44,.076,trim);ring(.225,.283,.038,edge);
+    ring(.178,.47,.076,trim);ring(.225,.283,.038,edge);
     ring(bottom-.09,.315,.14,trim);ring(bottom-.025,.38,.05,edge);
     for(let i=0;i<8;i++){
       const t=i*PI/4;
@@ -176,37 +178,38 @@ function boardFace(index){
 }
 
 function noticeBoards(k,modeled){
-  const {x,z,yaw:a,step,top}=entryDisplay.notice;
-  const A=.146, yScale=(top-A)/(2.535-A), Y=y=>A+(y-A)*yScale;
+  const {x,z,yaw:a,step,top,lightTop}=entryDisplay.notice;
+  const A=.146, yScale=(top-A)/(2.42-A), Y=y=>A+(y-A)*yScale;
+  const panelY=A+(1.47-A)/yScale,panelH=.98/yScale;
   const X=(u,t)=>x+u*Math.cos(a)+t*Math.sin(a);
   const Z=(u,t)=>z-u*Math.sin(a)+t*Math.cos(a);
   const B=(u,y,t,w,h,d,col,cast=false)=>k.box(X(u,t),Y(y),Z(u,t),w,h*yScale,d,col,a,cast);
   const maroon=0x6b3028,cream=0xd3cdba;
-  // Footings remain on the existing paved island; no overlapping pad.
+  // Each post lands on the left-hand return or the continuous apron.
   for(let j=-2;j<=2;j++){
     const u=j*step;
-    k.block(X(u,0),Z(u,0),.16,.21,top);
+    k.block(X(u,0),Z(u,0),.19,.21,lightTop);
     if(modeled)continue;
-    B(u,1.26,0,.103,2.24,.133,maroon,true);
-    B(u,.224,0,.188,.16,.2,0x59564c);
-    B(u,2.39,0,.142,.062,.166,cream);
+    B(u,1.28,0,.105,2.206,.141,maroon,true);
+    B(u,A+.08/yScale,0,.199,.16/yScale,.212,0x59564c);
+    B(u,2.397,0,.144,.046,.18,cream);
   }
   for(let i=0;i<4;i++){
     const u=(i-1.5)*step;
     // Short overlapping sections follow the cases without fencing off the aisle.
     for(let j=-3;j<=3;j++){
       const t=u+j*step/7;
-      k.block(X(t,0),Z(t,0),.29,.29,top);
+      k.block(X(t,0),Z(t,0),.29,.29,lightTop);
     }
-    k.shadow(X(u,0),Z(u,0),3.6,1.54,.157);
+    k.shadow(X(u,.12),Z(u,.12),1.03,step*1.52,.155);
     if(modeled)continue;
-    B(u,1.46,0,step-.08,1.22,.112,maroon,true);
-    B(u,1.46,.06,step-.154,1.13,.03,cream);
-    k.panel(X(u,.079),Y(1.46),Z(u,.079),step-.225,1.023*yScale,a,boardFace(i));
-    B(u,2.193,0,step-.08,.242,.1,0x592b23);
-    k.label(X(u,.059),Y(2.195),Z(u,.059),.91,.161*yScale,a,['读书园地','体 育','校园风采','校园文化'][i],'#f6e2b3');
-    B(u,2.335,0,step,.052,.48,0x8f918a,true);
-    B(u,2.364,0,step-.012,.034,.365,cream);
+    B(u,panelY,0,step-.088,panelH+.114,.123,maroon,true);
+    B(u,panelY,.068,step-.165,panelH,.026,cream);
+    k.panel(X(u,.089),Y(panelY),Z(u,.089),step-.271,(panelH-.114)*yScale,a,boardFace(i));
+    B(u,2.211,0,step-.1,.242,.136,0x592b23);
+    k.label(X(u,.074),Y(2.205),Z(u,.074),.91,.161*yScale,a,['读书园地','体 育','校园风采','校园文化'][i],'#f6e2b3');
+    B(u,2.335,.108,step,.052,.48,0x8f918a,true);
+    B(u,2.364,.108,step-.012,.034,.365,cream);
     for(const side of [-1,1]){
       const p=u+side*.45;
       k.line(v(X(p,.08),Y(2.36),Z(p,.08)),v(X(p,.46),Y(2.51),Z(p,.46)),.017,cream);
@@ -214,8 +217,8 @@ function noticeBoards(k,modeled){
       B(p,2.475,.45,.285,.024,.111,0xeee9dd);
     }
     for(const s of [-1,1]){
-      B(u+s*(step*.5-.095),1.46,.084,.025,1.09,.024,0x8d8b7e);
-      B(u,1.46+s*.546,.084,step-.14,.028,.04,0x95938a);
+      B(u+s*(step*.5-.116),panelY,.084,.025,panelH-.066,.024,0x8d8b7e);
+      B(u,panelY+s*(panelH/2-.042),.084,step-.14,.028,.04,0x95938a);
       B(u+s*.72,2.405,.052,.107,.052,.22,0x66675e);
       k.cyl(X(u+s*.676,.074),Y(.866),Z(u+s*.676,.074),.02,.058,0xc3ac83);
     }
@@ -226,7 +229,7 @@ function noticeBoards(k,modeled){
 // in value and contact shading at the underside.
 function bollards(k,modeled){
   for(const [x,z] of entryDisplay.stones){
-    k.block(x,z,.52,.52,.69);
+    k.block(x,z,.534,.534,.69);
     k.shadow(x,z,1.18,.96,.159);k.shadow(x+.1,z-.08,.78,.68,.161);
   }
   if(modeled)return;
@@ -241,8 +244,8 @@ function bollards(k,modeled){
   const sphere=new T.SphereGeometry(.236,28,19);
   const foot=new T.LatheGeometry([[0,0],[.317,0],[.317,.057],[.29,.077],[.226,.09],[.2,.13],[0,.13]].map(p=>new T.Vector2(...p)),28);
   for(const [i,[x,z]] of entryDisplay.stones.entries()){
-    k.push(foot,stone,x,.146,z,.82,.73,.82,0xbab8b1);
-    k.push(sphere,stone,x,.45,z,1,1,1,i%2?0xf3f3ef:0xffffff);
+    k.push(foot,stone,x,.146,z,.84,.885,.84,0xbab8b1);
+    k.push(sphere,stone,x,.454,z,1,1,1,i%2?0xf3f3ef:0xffffff);
   }
 }
 
@@ -253,33 +256,54 @@ function forecourt(k,tar,modeled){
   // A straight threshold across the pedestrian opening, then the rounded
   // nose of the screen island. Offset the gutter and paint normal to the kerb.
   const P=(x,z)=>new T.Vector2(x,z);
-  const edge=[P(2.35,-35.65)];
+  const edge=[P(...entryDisplay.kerbStart)];
   function curve(n,...points){
     const arc=new T.CubicBezierCurve(edge.at(-1),...points);
     edge.push(...arc.getSpacedPoints(n).slice(1));
   }
-  curve(22,P(6,-35.65),P(10,-35.65),P(14.26,-35.65));
-  curve(6,P(15.85,-35.65),P(16.07,-35.14),P(16.2,-34.56));
-  curve(12,P(16.66,-32.51),P(17.04,-32.24),P(18.77,-32.57));
-  curve(19,P(22.1,-33.2),P(26.3,-35),P(28,-35));
-  const rear=x=>Math.max(-45.8,-39-(x-2.35)*1.04,Math.min(-41.8,-45.8+(x-12)*1.2));
+  for(const [count,b,c,d] of entryDisplay.kerb)curve(count,P(...b),P(...c),P(...d));
+  const rear=entryRear,threshold=entryDisplay.kerb[0][0];
+  const {left,right,front,back:rearZ}=entryDisplay.sill;
+  const green=entryDisplay.greenInset;
+  k.walkSurfaces.push([(green.left+green.right)/2,(green.front+green.back)/2,
+    green.right-green.left,green.front-green.back,.064]);
+  k.walkSurfaces.push([(left+right)/2,(front+rearZ)/2,right-left,front-rearZ+.005,.064]);
   for(let j=1;j<edge.length;j++){
     const {x,y:z}=edge[j-1],{x:u,y:t}=edge[j];
     const mx=(u+x)/2,mz=(t+z)/2,back=rear(mx);
     k.walkSurfaces.push([mx,(mz+back)/2,u-x+.01,mz-back,.064]);
   }
   if(!modeled){
-    const geometry=new T.BufferGeometry(),vertices=[],uv=[],indices=[];
-    for(const [i,{x,y:z}] of edge.entries()){
-      for(const t of [rear(x),z]){
-        vertices.push(x,.146,t);uv.push(x/3,-t/3);
+    const geometry=new T.BufferGeometry(),vertices=[],uv=[],indices=[],colors=[];
+    const tile=(a,z,b,t,backA,backB,gray)=>{
+      const start=vertices.length/3, repeat=gray?2.37:2.04;
+      for(const [x,v] of [[a,backA],[a,z],[b,backB],[b,t]]){
+        vertices.push(x,.146,v);uv.push(x/repeat,-v/repeat);
+        colors.push(...(gray?[.76,1.08,1.25]:[1,.86,.78]));
       }
-      const n=2*i;
-      if(i)indices.push(n-2,n-1,n,n,n-1,n+1);
+      indices.push(start,start+1,start+2,start+2,start+1,start+3);
+    };
+    for(let i=0;i<edge.length-1;i++){
+      const {x,y:z}=edge[i],{x:u,y:t}=edge[i+1],gray=i<threshold;
+      // Split only the flat grey run. The red apron and all kerbs stay put.
+      if(gray&&u>green.left){
+        if(x<green.left)tile(x,z,green.left,t,rear(x),rear(green.left),true);
+        tile(Math.max(x,green.left),z,u,t,green.front,green.front,true);
+      }else tile(x,z,u,t,rear(x),rear(u),gray);
     }
+    // L-shaped return under the four cases. Keep the apron UV origin so
+    // the brick joints continue through the turn, including in fallback.
+    const start=vertices.length/3;
+    for(const x of [left,right])for(const z of [rearZ,front]){
+      vertices.push(x,.146,z);uv.push(x/2.37,-z/2.37);colors.push(.76,1.08,1.25);
+    }
+    indices.push(start,start+1,start+2,start+2,start+1,start+3);
+    k.box(right-.012,.105,(rearZ+front)/2,.024,.08,front-rearZ,0x998e7b,0,false);
+    k.box((right+8.43)/2,.105,front+.012,8.43-right,.08,.024,0x998e7b,0,false);
     geometry.setIndex(indices);
     geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-    geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geometry.computeVertexNormals();
+    geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));geometry.computeVertexNormals();
     const brick=canvasMap(512,512,(c,w,h)=>{
       c.fillStyle='#867d70';c.fillRect(0,0,w,h);
       for(let j=0;j<24;j++)for(let i=-1;i<12;i++){
@@ -291,19 +315,19 @@ function forecourt(k,tar,modeled){
       }
     });
     brick.wrapS=brick.wrapT=T.RepeatWrapping;
-    k.push(geometry,new T.MeshLambertMaterial({map:brick}),0,0,0,1,1,1,0xffffff,0,false);
+    k.push(geometry,new T.MeshLambertMaterial({map:brick,vertexColors:true}),0,0,0,1,1,1,0xffffff,0,false);
     for(let j=1;j<edge.length;j++){
       const {x,y:z}=edge[j-1],{x:u,y:t}=edge[j],angle=-Math.atan2(t-z,u-x);
       const len=Math.hypot(u-x,t-z),mx=(u+x)/2,mz=(t+z)/2;
       const strip=(offset,w,color,h)=>k.slab(mx+offset*Math.sin(angle),mz+offset*Math.cos(angle),
-        len+(j>22&&j<=40?.116:.016),w,color,h,angle);
+        len+(j>threshold&&j<=threshold+15?.116:.016),w,color,h,angle);
       k.box(mx,.112,mz,len-.004,.106,.16,j%3?0xaea49a:0x9a9289,angle,false);
       strip(.136,.102,0x514e4b,.102);
-      if(j>22)strip(.248,.113,0xede7db,.104);
+      if(j>threshold)strip(.263,.118,0xede7db,.104);
 
     }
     // The through lane and plaza paving meet without a white stripe across the path.
-    for(const [x,z] of [[14.17,-35.24],[26.9,-34.38]]){
+    for(const [x,z] of [[13.48,-35.24],[26.9,-34.38]]){
       k.box(x,.095,z,.57,.037,.34,0x434641,0,false);
       for(let j=-3;j<=3;j++)k.box(x+j*.073,.12,z,.026,.012,.295,0x8d9086,0,false);
     }
@@ -321,38 +345,34 @@ function forecourt(k,tar,modeled){
 
 export function entranceDisplay(k,g,tree,tar,modeled=false){
   forecourt(k,tar,modeled);display(k,modeled);noticeBoards(k,modeled);bollards(k,modeled);
-  // Narrow yellow sleeve and mast stay on the screen island.
-  const [px,pz]=entryDisplay.pole;
-  if(!modeled){
-    k.cyl(px,1.86,pz,.059,3.45,0xa7a89e);
-    k.cyl(px,.615,pz,.106,.94,0xe0aa3c);
-    k.cyl(px,1.092,pz,.111,.054,0x74674c);
-    k.cyl(px,.185,pz,.16,.079,0x776e5b);
-  }
-  k.block(px,pz,.24,.24,3.6);k.shadow(px,pz,.88,.74,.16);
-  // Tree well behind the granite row; clear of the central footpath.
-  k.slab(3.16,-38.39,1.53,1.25,0xb2aa9b,.148);
-  k.slab(3.16,-38.39,1.39,1.12,0x554636,.151);
-  tree(3.16,-38.39,8.48,'evergreen');
-  k.shadow(3.16,-38.39,7.3,6.9,.156);
-
+  // Only the six granite spheres stand in the path. The corner canopy
+  // and the trees framing the LED are retained outside the clear width.
   k.shadow(22.5,-38.7,17,8.8,.156);
   k.shadow(25.8,-37.2,9,6.8,.156);
-  for(const [x,z,h] of [[10.4,-47.4,11.8],[13.6,-45.6,10.3],[17.1,-45.6,13.9],
-    [20.8,-44.9,12.4],[24.4,-45.8,16.4],[27.7,-44.6,14.5],[31.6,-42.7,15.4],
-    [-10.9,-41.2,10.6],[-9.9,-45,10.8],[-16.7,-40.8,10.4],[-24,-39.1,10.3],
-    [-9.4,-50.6,14.3],[-10.7,-57.8,14.9],[-15.4,-51.3,12.2],
-    [-32.2,-40.2,9.3],[11.5,-46.6,8.2],[18.8,-43,7.4],[26.4,-42.9,8.3]])
+  for(const [x,z,h] of [[9.92,-47.4,14.72],[13.6,-45.6,12.9],[17.1,-45.6,15.1],
+    [20.8,-44.9,13.75],[24.4,-48.55,17.55],[27.7,-47.8,18.81],[31.6,-42.7,15.4],
+    [-10.9,-41.2,8.32],[-9.9,-45,9.4],[-18.35,-39.7,12.27],[-24,-39.1,8.1],
+    [-10.68,-50.66,11.77],[-10.7,-57.8,10.24],[-15.4,-51.3,10.2],
+    [-32.2,-40.2,8.43],[11.5,-46.6,8.2],[18.8,-43,7.4],[26.4,-42.9,8.3]])
     tree(x,z,h,'evergreen');
-  const n=entryDisplay.notice;
-  for(let i=0;i<8;i++){
-    const u=-3.55+i*1.18,t=-.66,z=n.z-u*Math.sin(n.yaw)+t*Math.cos(n.yaw);
-    const x=Math.max(8.42,n.x+u*Math.cos(n.yaw)+t*Math.sin(n.yaw));
-    g.hedge(x,z,.74,1.34,1.04+(i%3)*.051,0x304729);
-    k.block(x,z,.72,1.18,1.12);
+  for(const [x,z,w,d,h,face,detailed] of entryPlanting){
+    // Bed and local contact shade stop exactly at the edge of the foliage.
+    k.slab(x,z,face?w:w+.04,d+.02,0x473c2b,.15);
+    // The short inner return behind the side path keeps its exact bed.
+    if(face===-1||detailed)g.entranceHedge(x,z,w,d,h,0x476337,.012);
+    else g.hedge(x,z,w,d,h,face?0x304729:0x223822,face);
+    k.block(x,z,w,d,h);
+    k.shadow(x,z,w*1.18,d*1.39,.155);
   }
-  for(const [x,z,w] of [[11.9,-46.60,4.8],[15.3,-43.64,3.1],[22.3,-41.54,12.9],[28.9,-39.6,1.4]]){
-    g.hedge(x,z,w,1.56,1.56,0x223822);
-    k.shadow(x,z,w*1.46,4,.155);
+  const grade=entryDisplay.greenInset.height;
+  for(const [x,z,w,d,h] of entryGreenHedges){
+    // Independently editable soil beds abut (not overlap) the existing
+    // west and north hedges. Collision uses exactly the planted footprint.
+    k.slab(x,z,w,d,0x473c2b,grade+.004);
+    g.entranceHedge(x,z,w,d,h,0x476337,.009,grade);
+    k.block(x,z,w,d,h+grade);
   }
+  // Only small shoots span the joints; there is no second hedge in the
+  // corners and the trimmed edge continues round the bed.
+  for(const [x,z,axis,span] of entryGreenJoins)g.hedgeJoin(x,z,axis,span,grade,.64);
 }

@@ -3,7 +3,14 @@ import {readFile} from 'node:fs/promises';
 import {randomInt, randomUUID} from 'node:crypto';
 import {WebSocket, WebSocketServer} from 'ws';
 
+// Shared public protocol constants. The server owns requests, proximity and consent.
+const HUG_CAP='hug-v1',HUG_REACH=1.55,HUG_TTL=8000,HUG_DURATION=1850;
+const grounded=s=>!!s&&s[8]===1&&!s[9]&&!s[7]&&s[6]<0;
+const separation=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+const closeEnough=(a,b)=>grounded(a)&&grounded(b)&&Math.abs(a[1]-b[1])<=.70&&separation(a,b)<=HUG_REACH;
+
 const alphabet='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const skinNames=new Set(['classic','summer','winter']);
 const codePattern=/^[2-9A-HJ-NP-Z]{6}$/;
 function safeName(value){
   if(typeof value!=='string')return '';
@@ -52,7 +59,7 @@ export function readSettings(env, {strict=false}={}){
 
 export function createCampusServer(options={}){
   const {asset=new URL('./index.html',import.meta.url),maxClients,maxRooms,maxPeers,
-    resumeMs,heartbeatMs,chatIntervalMs,syncHz}={...readSettings({}),...options};
+    resumeMs,heartbeatMs,chatIntervalMs,syncHz,hugTtlMs=HUG_TTL,hugCooldownMs=2300}={...readSettings({}),...options};
   const rooms=new Map();
   let occupiedSlots=0;
   let closing=false;
@@ -96,11 +103,49 @@ export function createCampusServer(options={}){
       if(socket && socket!==except)send(socket,message);
     }
   }
+  const pendingHugs=new Map();
+  const hugNote=(p,why)=>{if(p?.socket)send(p.socket,{type:'hug-note',why})};
+  function endHug(invite,reason){
+    if(!invite)return;
+    clearTimeout(invite.timer);
+    pendingHugs.delete(invite.from.id);pendingHugs.delete(invite.to.id);
+    if(reason){hugNote(invite.from,reason);hugNote(invite.to,reason)}
+  }
+  function canMeet(a,b,now){
+    return a!==b&&a.hug&&b?.hug&&a.socket&&b.socket&&a.room===b.room&&
+      now-a.poseAt<20000&&now-b.poseAt<20000&&closeEnough(a.state,b.state);
+  }
+  function handleHug(me,msg,now){
+    if(!me.hug)return;
+    const room=rooms.get(me.room);if(!room)return;
+    const prior=pendingHugs.get(me.id);
+    if(msg.type==='hug-request'){
+      if(now-me.lastHug<hugCooldownMs){hugNote(me,'wait');return}
+      me.lastHug=now;
+      const to=[...room.players.values()].find(p=>p.id===msg.to);
+      if(!to||!canMeet(me,to,now)){hugNote(me,'unavailable');return}
+      if(prior||pendingHugs.has(to.id)||now<me.poseUntil||now<to.poseUntil){hugNote(me,'busy');return}
+      const ticket=randomUUID(),i={from:me,to,ticket,until:now+hugTtlMs};
+      i.timer=setTimeout(()=>endHug(i,'expired'),hugTtlMs);i.timer.unref();
+      pendingHugs.set(me.id,i);pendingHugs.set(to.id,i);
+      send(me.socket,{type:'hug-sent',to:to.id,ticket,ttl:hugTtlMs});
+      send(to.socket,{type:'hug-invite',from:me.id,ticket,ttl:hugTtlMs});
+      return;
+    }
+    if(!prior||prior.to!==me||msg.ticket!==prior.ticket){hugNote(me,'unavailable');return}
+    if(msg.type==='hug-decline'){endHug(prior,'declined');return}
+    if(now>=prior.until||!canMeet(prior.from,me,now)){endHug(prior,'unavailable');return}
+    endHug(prior);
+    prior.from.poseUntil=me.poseUntil=now+HUG_DURATION;
+    for(const p of room.players.values())if(p.hug&&p.socket)
+      send(p.socket,{type:'hug-start',a:prior.from.id,b:me.id});
+  }
   function leave(socket,code){
     const me=socket.player;if(!me)return;
     socket.player=null;
     const room=rooms.get(me.room);if(!room)return;
     me.socket=null;
+    endHug(pendingHugs.get(me.id),'left');
     fan(room,{type:'left',id:me.id});
     function release(){
       room.players.delete(me.token);
@@ -138,6 +183,8 @@ export function createCampusServer(options={}){
       if(!player?.resumable)return fail(socket,'重连已过期，请重新加入房间。');
       console.info('Player connection resumed');
       clearTimeout(player.expiry);
+      endHug(pendingHugs.get(player.id),'left');
+      player.poseAt=-Infinity;
       // A new connection can arrive before the old TCP connection times out.
       if(player.socket){
         player.socket.player=null;
@@ -149,21 +196,23 @@ export function createCampusServer(options={}){
       let slot=0;
       while(taken.has(slot))slot++;
       player={id:randomUUID(),token:randomUUID(),name,state:null,slot,room:room.code,
-        resumable:resumeMs>0&&message.resumable===true,lastChat:-Infinity};
+        resumable:resumeMs>0&&message.resumable===true,lastChat:-Infinity,lastHug:-Infinity,poseAt:-Infinity,poseUntil:0};
       room.players.set(player.token,player);
       occupiedSlots++;
     }
+    player.hug=Array.isArray(message.features)&&message.features.includes(HUG_CAP);
+    if(skinNames.has(message.skin))player.skin=message.skin;
     player.socket=socket;
     socket.player=player;
     const peers=[];
     for(const other of room.players.values()){
       if(other===player||!other.socket)continue;
-      const {id,name,state}=other;
-      peers.push({id,name,state});
+      const {id,name,state,skin}=other;
+      peers.push({id,name,state,skin,hug:!!other.hug});
     }
-    send(socket,{type:'joined',code:room.code,peers,slot:player.slot,maxPeers,resumeMs,heartbeatMs,syncHz,
+    send(socket,{type:'joined',id:player.id,features:[HUG_CAP],hugReach:HUG_REACH,hugDuration:HUG_DURATION,code:room.code,peers,slot:player.slot,maxPeers,resumeMs,heartbeatMs,syncHz,
       token:player.resumable?player.token:undefined});
-    fan(room,{type:'peer',id:player.id,name:player.name,state:player.state},socket);
+    fan(room,{type:'peer',id:player.id,name:player.name,state:player.state,skin:player.skin,hug:player.hug},socket);
   }
   server.on('upgrade',(req,socket,head)=>{
     const reject=(status,reason)=>socket.end('HTTP/1.1 '+status+' '+reason+'\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
@@ -193,16 +242,24 @@ export function createCampusServer(options={}){
         if(socket.player)return;
         joinRoom(socket,message);
         if(socket.player)clearTimeout(idle);
+      }else if(message.type==='skin'&&socket.player){
+        const me=socket.player;
+        if(!skinNames.has(message.skin)||me.skin===message.skin)return;
+        me.skin=message.skin;
+        const room=rooms.get(me.room);
+        if(room)fan(room,{type:'skin',id:me.id,skin:me.skin},socket);
       }else if(message.type==='chat'&&socket.player){
         const text=chatText(message.text);if(!text)return;
         if(now-socket.player.lastChat<chatIntervalMs){send(socket,{type:'chat-notice',text:'发得太快了，请稍等一下。'});return}
         socket.player.lastChat=now;
         const {room:code,name}=socket.player, room=rooms.get(code);
         if(room)fan(room,{type:'chat',name,text});
+      }else if(socket.player&&['hug-request','hug-accept','hug-decline'].includes(message.type)){
+        handleHug(socket.player,message,now);
       }else if(message.type==='pose'&&socket.player){
         if(++poses>syncHz)return;
         const state=pose(message.state);if(!state)return;
-        const me=socket.player;me.state=state;
+        const me=socket.player;me.state=state;me.poseAt=now;
         const room=rooms.get(me.room);if(room)fan(room,{type:'pose',id:me.id,state},socket);
       }
     });
@@ -219,6 +276,7 @@ export function createCampusServer(options={}){
   heartbeat.unref();
   return {server, close(){
     closing=true;
+    for(const i of new Set(pendingHugs.values()))endHug(i);
     clearInterval(heartbeat);
     for(const room of rooms.values()){
       for(const player of room.players.values())clearTimeout(player.expiry);

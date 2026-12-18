@@ -25,28 +25,39 @@
     <button id="room-toggle" type="button" aria-haspopup="dialog"><span id="room-badge">联机</span></button>
     <button id="chat-toggle" type="button" aria-haspopup="dialog" title="T 打开房间聊天" hidden>聊天</button>
   </nav>
-  <div class="tools">
-    <button class="glass circle" id="time" aria-label="切换时间" title="切换时间"><i data-i="sun"></i></button>
-    <button class="glass circle" id="tags" aria-label="显示地标" aria-pressed="true" title="显示或隐藏地标"><i data-i="pin"></i></button>
-    <button class="glass circle" id="help" aria-label="操作说明" title="操作说明"><i data-i="help"></i></button>
-    <button class="glass circle" id="full" aria-label="全屏" title="全屏"><i data-i="full"></i></button>
-  </div>
+  <details id="options" class="settings">
+    <summary aria-label="漫游设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><path d="M3 7h7m5 0h6M3 17h3m5 0h10"/><circle cx="12.5" cy="7" r="2.4"/><circle cx="8.5" cy="17" r="2.4"/></svg><span>设置</span></summary>
+    <section class="options-panel" aria-label="漫游设置">
+      <div class="menu-group"><h3>天气</h3>
+        <div class="weather-choices" role="group" aria-label="选择天气">
+          <button type="button" data-weather="clear" aria-pressed="true"><i data-i="sun"></i>晴天</button>
+          <button type="button" data-weather="rain" aria-pressed="false"><i data-i="rain"></i>下雨</button>
+          <button type="button" data-weather="snow" aria-pressed="false"><i data-i="snow"></i>下雪</button>
+        </div>
+        <h3 class="time-heading">时段</h3>
+        <div class="weather-choices" role="group" aria-label="选择时段">
+          <button type="button" data-time="0" aria-pressed="true"><i data-i="sun"></i>白天</button>
+          <button type="button" data-time="1" aria-pressed="false"><i data-i="dusk"></i>黄昏</button>
+          <button type="button" data-time="2" aria-pressed="false"><i data-i="moon"></i>夜晚</button>
+        </div>
+      </div>
+      <div class="menu-group" id="walker-actions" hidden><h3>角色</h3><div class="menu-grid">
+        <button id="walker-view" title="F5 / V 切换视角">第三人称 · 背视</button><button id="skin-toggle" type="button" aria-haspopup="dialog">换装</button>
+        <button id="walker-jump" title="空格">跳跃</button><button id="walker-flight" title="双击空格" aria-pressed="false">起飞</button>
+        <button id="walker-up" hidden>上升</button><button id="walker-down" hidden>下降</button>
+      </div></div>
+      <div class="menu-group"><h3>漫游</h3><div class="menu-grid">
+        <button id="tags" aria-pressed="true"><i data-i="pin"></i>地标</button>
+        <button id="play"><i data-i="play"></i><span>自动导览</span></button><button id="reset"><i data-i="home"></i>回到全景</button>
+        <button id="full"><i data-i="full"></i>全屏</button><button id="help" aria-haspopup="dialog"><i data-i="help"></i>操作说明</button>
+        <button id="campus-pack-open" type="button"><span>背包</span></button><button id="seat" hidden>坐下看看</button>
+      </div></div>
+    </section>
+  </details>
 </header>
 <div id="markers"></div>
 <div id="toast" role="status"></div>
-<section class="place">
-  <div class="eyebrow"><span id="count">01</span><em></em><span id="total">09</span></div>
-  <div class="which"><h2 id="title">校园全景</h2>
-    <button aria-label="上一站" id="prev"><i data-i="left"></i></button>
-    <button aria-label="下一站" id="next"><i data-i="right"></i></button>
-  </div>
-  <div id="hint"></div>
-</section>
-<div class="action">
-  <button id="seat" class="glass" hidden>坐下看看</button>
-  <button id="play"><i data-i="play"></i><span>自动导览</span></button>
-  <button id="reset" class="glass circle" title="回到初始视角" aria-label="回到初始视角"><i data-i="home"></i></button>
-</div>
+<section class="place" aria-label="当前位置"><h2 id="title">校园全景</h2></section>
 <button id="mini" title="打开校园地图" aria-label="打开校园地图">
   <canvas width="640" height="332"></canvas>
   <span>校园地图<i data-i="expand"></i></span>
@@ -55,7 +66,6 @@
 <div id="crosshair" aria-hidden="true"></div>
 <div id="seat-prompt" hidden></div>
 <div id="flight-status" class="glass" hidden></div>
-<div id="walker-actions" hidden><button id="walker-view" class="glass" title="F5 / V 切换视角" aria-label="切换步行视角">第三人称 · 背视</button><button id="skin-toggle" class="glass" type="button" aria-haspopup="dialog">换装</button><button id="walker-jump" class="glass" title="Space">跳跃</button><button id="walker-flight" class="glass" title="双击空格" aria-pressed="false">起飞</button><button id="walker-up" class="glass" hidden>上升</button><button id="walker-down" class="glass" hidden>下降</button></div>
 <dialog id="guide">
   <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>
   <h2>校园地图<button type="button" id="map-zoom" aria-pressed="false">放大地图</button></h2>
@@ -112,6 +122,7 @@
       </i>
       <span><strong>永雏塔菲</strong><small>双马尾 · 爱心护目镜</small></span>
     </button>
+    <button type="button" class="naiwa-choice" data-avatar-choice="naiwa" hidden><i aria-hidden="true"></i><span><strong>奶娃</strong><small>本机角色 · 可跑跳、飞行及坐下</small></span></button>
     <button type="button" data-skin-choice="summer"><i aria-hidden="true"></i><span><strong>蓝白夏装</strong><small>浅蓝拼白 · 短袖</small></span></button>
     <button type="button" data-skin-choice="winter"><i aria-hidden="true"></i><span><strong>红蓝冬装</strong><small>枣红外套 · 藏蓝长袖</small></span></button>
     <button type="button" data-skin-choice="classic"><i aria-hidden="true"></i><span><strong>经典史蒂夫</strong><small>青色上衣 · 紫蓝长裤</small></span></button>
@@ -122,12 +133,18 @@
   <h2>漫游指南</h2>
   <h3>航拍</h3><p>拖动旋转，滚轮或双指缩放。右键拖动可平移。点击地标飞近，双击地面可落地步行。</p>
   <h3>步行</h3><p>电脑上点一下场景，移动鼠标转头，按 Esc 放开鼠标；WASD 移动、Shift 快走、空格跳跃。按 F5 或 V 切换第一人称、第三人称背视和正视。手机保留摇杆和滑动转头，点视角按钮切换。</p>
-  <h3>换装</h3><p>步行时点「角色换装」切换角色。选中后会自动转到正面，按 V 切回背视。永雏塔菲坐下后也能按 V 查看坐姿。</p>
-  <h3>飞行</h3><p>在室外步行时双击空格起飞。WASD 飞行，按住空格上升，按住 Shift 下降。在空地上方再双击空格即可降落。也可用屏幕上的起飞、上升和下降按钮。航拍是另一种独立视角。</p>
-  <h3>高三（19）班</h3><p>按 C 回到高三（19）班。走近任意座位，用准星对准椅子按 F 坐下，再按 F 或移动起身；手机用「坐下」按钮。也可以从崇学楼一楼走廊进出教室前后门。</p>
-  <h3>联机聊天</h3><p>进房间后按 T 或点「聊天」，回车发到本房间公屏，Esc 取消。</p>
-  <h3>找路</h3><p>点击地图或地点旁的箭头换站。按 M 开地图，点「航拍」或「步行」切换视角，按 H 隐藏界面，按 Esc 恢复。自动导览会依次播放各处的视角。</p>
-  <p class="note">方块角色为自行绘制，与 Mojang 或 Microsoft 无关。根据三段航拍、地图及校园照片近似复原。19 班前墙和课桌参照实拍，桌椅数量与后墙为示意。另有一间红楼示意教室。其余建筑暂为外观模型。</p>
+  <h3>换装</h3><p>步行时在右上角「设置 → 角色」点换装切换角色。选中后会自动转到正面，按 V 切回背视。永雏塔菲坐下后也能按 V 查看坐姿。</p>
+  <h3>飞行</h3><p>在室外步行时双击空格起飞。WASD 飞行，按住空格上升，按住 Shift 下降。在空地上方再双击空格即可降落。也可在右上角「设置 → 角色」起飞，按住上升或下降。航拍是另一种独立视角。</p>
+  <h3>高三（19）班</h3><p>按 C 回到高三（19）班。走近任意座位，用准星对准椅子按 E 坐下，再按 E 或移动起身；手机在右上角设置中点「坐下」。也可以从崇学楼一楼走廊进出教室前后门。</p>
+  <h3>背包和小卖部</h3><p>步行时没对准可交互物件，按 E 打开背包；I 和右上设置里的「背包」也可打开。背包有 27 格储物栏和 9 格手持栏。用滚轮或 1–9 切换手持格，按 Shift 点击在两栏间快速转移。在地图选择「男生宿舍区小卖部」，进店靠近货架按 E 选购，仅使用本局校园币。</p>
+  <h3>教室和校园生活</h3><p>一号楼、二号楼一楼各有四间可进教室。对准门按 E 开关，对准座位按 E 坐下。食物和饮料到室内小卖部购买；点左键或按 R 吃喝。对准垃圾桶按 E 开合桶盖，对准把手可拖动。产生的包装和食物残余可长按左键或 R 蓄力，松开投出。</p>
+  <p>对准桶盖按 E 打开再投；绕到桶后，对准黑色横把手按 E 拉动，再按 E 松手。把装有垃圾的桶拉到新餐厅旁的收集斗，按 E 倾倒。这些物品、桶和教室门暂只影响自己的画面。</p>
+  <h3>联机拥抱</h3><p>同一房间的两人站近后，按 G 邀请对方。对方按 G 接受或按 Esc 拒绝，不会自动触发。</p>
+  <h3>聊天</h3><p>按 T 打开输入框；进房间后可回车发到本房间公屏，未联机时不会发送。Esc 取消。</p>
+  <h3>健康与饱食</h3><p>步行时可看健康和饱食。长时间走动会慢慢饿，吃喝能恢复。过高落地会轻微扣健康，普通跳跃、飞行降落不会。航拍和飞行不消耗饱食。</p>
+  <h3>天气</h3><p>右上角「设置」可切换晴天、雨天和雪天；天气仅改变本机画面。</p>
+  <h3>找路</h3><p>点击校园地图，在地点列表换站。按 M 开地图，点「航拍」或「步行」切换视角，按 H 隐藏界面，按 Esc 恢复。自动导览会依次播放各处的视角。</p>
+  <p class="note">方块角色为自行绘制，与 Mojang 或 Microsoft 无关。根据三段航拍、地图及校园照片近似复原。19 班前墙和课桌参照实拍，桌椅数量与后墙为示意。另有一间红楼示意教室。新增教室按现有楼体比例布置，未确认的实景细节为示意。</p>
 </dialog>
 <div id="loading"><div><h2>新野一高</h2><p>正在铺开校园地图…</p></div></div>
 <!--license-->

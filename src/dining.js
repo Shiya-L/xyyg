@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {canvasMap,PI,v} from './kit.js';
 import {halls} from './site-plan.js';
+import {oldDiningEntrance,newDiningEave,newDiningSash} from './dining-details.js';
 
 // Clear tinted glass with interior tables and ceiling lights.
 function glazing(high){
@@ -107,14 +108,10 @@ export function diningHalls(k){
       B(0,high-.025,t+.38,l,.05,.04,0xe0d9cc,false);
       k.walkSurfaces.push([X(0,t),Z(0,t),b?.76:l,b?l:.76,high]);
     }
-    for(const u of modern?[0]:[-8,0,8]){
+    for(const u of modern?[0]:[]){
       const l=modern?5.67:7.06,n=modern?4:6;
       pane(u,2.64,front+.085,l,4.34,n,lower);
       B(u,3.24,front+.15,l,.093,.12,frame);
-      if(!modern){
-        B(u,1.74,front+.15,l,.205,.026,0xad251e,false);
-        B(u,1.61,front+.15,l,.057,.026,0xf5c55a,false);
-      }
       for(let i=0;i<n;i++){
         const p=u+l*((i+.5)/n-.5)+(i%2?-1:1)*(l/(2*n)-.107);
         B(p,1.69,front+.22,.036,.74,.06,0xd1cfc4,false);
@@ -122,10 +119,10 @@ export function diningHalls(k){
       for(const s of [-1,1]){
         const p=u+s*(modern?3:4);
         B(p,2.44,front+.1,modern?.35:.9,4.87,.37,modern?cream:0x9c9d99);
-        if(!modern)for(let j=1;j<15;j++)B(p,.33*j,front+.29,.88,.013,.017,0xc2c1b9,false);
       }
     }
     if(modern){
+      newDiningEave(k.scene,X,Z,front,len,height);
       // Freestanding narrow lights with tilted awning sashes, DS 02, 20 and 28.
       B(0,8.25,front+.25,34,6.94,.5,0xd1cfc4);
       pane(0,7.98,front+.53,10.3,4.55,6,upper);
@@ -139,7 +136,7 @@ export function diningHalls(k){
       for(const u of [-15.71,-12.93,-10.15,-7.37,-4.29,-.86,2.575,5.98,8.76,11.54,14.32]){
         const l=Math.abs(u)<5?1.65:.73,t=front+.84;
         B(u,7.25,front+.58,l,1.02,.05,0x172327,false);
-        box(X(u,t),7.28,Z(u,t),l,1,.064,0x7599ad,tilt);
+        newDiningSash(box,X,Z,u,t,l,tilt);
         B(u,6.83,t+.23,l,.066,.095,frame);
       }
       sign(0,5.27,front+.52,2.62,.79,'餐　厅','#b62020');
@@ -156,12 +153,7 @@ export function diningHalls(k){
       paint(-2.65,10.97,front+.53,1.64,1.52,logo);
       sign(0,4.12,front+.21,5.6,.43,'创建省级食品安全示范县','#fff6dc','#9d2922');
     }else{
-      for(let i=0;i<4;i++)sign((i-1.5)*4,5.46,front+.12,1.29,1.04,'学生餐厅'[i],'#d9a344');
-      B(0,4.61,front+.32,11,.63,.4,0x242728);
-      sign(-8,3.95,front+.22,6.89,.45,'珍惜粮食　勤俭节约','#fff2da','#aa2425');
-      sign(0,3.95,front+.22,6.9,.45,'食品安全牢记心　健康幸福伴你行','#fff2da','#aa2425');
-      for(const [u,text] of [[-8,'树百年报国志'],[0,'做世纪栋梁才']])
-        sign(u,3.46,front+.22,6.46,.48,text,'#b13525','#eedfcb');
+      oldDiningEntrance(k,B,front,(u,y,t,w,h,col)=>panel(X(u,t),y,Z(u,t),w,h,angle,lower,col));
       for(const t of [front-1,front-5.4]){
         B(0,13.51,t,22,.36,1.25,0xc7c3b8);
         for(let i=-2;i<=2;i++)B(i*4.9,11.99,t,.38,2.93,.42,cream);

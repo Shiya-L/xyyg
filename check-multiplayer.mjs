@@ -12,7 +12,7 @@ assert.throws(()=>readSettings({MAX_CLIENTS:'2',MAX_PEERS:'3'}),/MAX_PEERS/);
 assert.throws(()=>readSettings({HEARTBEAT_MS:'99999'}),/HEARTBEAT_MS/);
 assert.throws(()=>readSettings({SYNC_HZ:'bad'}),/SYNC_HZ/);
 assert.throws(()=>readSettings({MAX_ROOM:'10'},{strict:true}),/MAX_ROOM/);
-const app=createCampusServer(settings);
+const app=createCampusServer({...settings,hugTtlMs:220,hugCooldownMs:20});
 const {server}=app;
 server.listen(0,'127.0.0.1');
 await once(server,'listening');
@@ -67,7 +67,7 @@ try{
   denied.on('error',()=>{});
   assert.equal(await new Promise(resolve=>denied.on('unexpected-response',(_,res)=>{res.resume();resolve(res.statusCode)})),403);
   const a=await open(),b=await open(),c=await open();
-  a.send({type:'create',name:'甲'});const first=await a.wait('joined');
+  a.send({type:'create',name:'甲',skin:'summer'});const first=await a.wait('joined');
   assert.equal(first.heartbeatMs,1000);
   assert.equal(first.resumeMs,600);
   assert.equal(first.syncHz,30);
@@ -81,8 +81,10 @@ try{
   b.send({type:'join',name:'乙',code:first.code});
   const second=await b.wait('joined');
   assert.equal(second.code,first.code);assert.equal(second.slot,1);
-  assert.equal(second.peers[0].name,'甲');
+  assert.equal(second.peers[0].name,'甲');assert.equal(second.peers[0].skin,'summer');
   const bPeer=await a.wait('peer');assert.equal(bPeer.name,'乙');
+  b.send({type:'skin',skin:'winter'});
+  assert.deepEqual(await a.wait('skin'),{type:'skin',id:bPeer.id,skin:'winter'});
   const state=[-1,4.42,-94,.25,3,.4,-1,1,1];
   b.send({type:'pose',state});
   assert.deepEqual(await a.wait('pose'),{type:'pose',id:bPeer.id,state});
@@ -99,11 +101,49 @@ try{
   assert.match((await b.wait('chat-notice')).text,/太快/);
   b.socket.close();
   assert.equal((await a.wait('left')).id,bPeer.id);
-  assert.equal(c.messages.some(m=>['pose','peer','left','chat'].includes(m.type)),false,'must isolate rooms');
+  assert.equal(c.messages.some(m=>['pose','peer','left','chat','skin'].includes(m.type)),false,'must isolate rooms');
   a.socket.close();await once(a.socket,'close');
   c.socket.close();await once(c.socket,'close');
   const d=await open();d.send({type:'join',name:'丁',code:first.code});
   assert.match((await d.wait('error')).message,/找不到/);
+  {
+  const delay=ms=>new Promise(r=>setTimeout(r,ms));
+  const ha=await open(),hb=await open(),hc=await open(),cap={features:['hug-v1']};
+  ha.send({type:'create',name:'A',...cap});const A=await ha.wait('joined');
+  hb.send({type:'join',name:'B',code:A.code,...cap});const B=await hb.wait('joined');
+  assert.equal((await ha.wait('peer')).hug,true);assert.equal(B.peers[0].hug,true);
+  hc.send({type:'create',name:'C',...cap});const C=await hc.wait('joined');
+  const put=async(socket,watch,x)=>{socket.send({type:'pose',state:[x,0,-97,0,0,0,-1,0,1]});await watch.wait('pose')};
+  const request=async(id=B.id)=>{await delay(25);ha.send({type:'hug-request',to:id})};
+  await put(ha,hb,0);await put(hb,ha,4);
+  for(const id of [A.id,C.id,B.id]){await request(id);assert.equal((await ha.wait('hug-note')).why,'unavailable')}
+  await put(hb,ha,1);
+  const invite=async()=>{await request();const a=await ha.wait('hug-sent'),b=await hb.wait('hug-invite');assert.equal(a.ticket,b.ticket);return b.ticket};
+  const expired=await invite();
+  assert.equal((await hb.wait('hug-note')).why,'expired');
+  assert.equal((await ha.wait('hug-note')).why,'expired');
+  hb.send({type:'hug-accept',ticket:expired});assert.equal((await hb.wait('hug-note')).why,'unavailable');
+  let ticket=await invite();hb.send({type:'hug-decline',ticket});assert.equal((await ha.wait('hug-note')).why,'declined');await hb.wait('hug-note');
+  ticket=await invite();await put(hb,ha,4);hb.send({type:'hug-accept',ticket});assert.equal((await ha.wait('hug-note')).why,'unavailable');await hb.wait('hug-note');
+  await put(hb,ha,1);ticket=await invite();
+  ha.send({type:'hug-accept',ticket});assert.equal((await ha.wait('hug-note')).why,'unavailable');
+  hb.send({type:'hug-accept',ticket});const dual={type:'hug-start',a:A.id,b:B.id};
+  assert.deepEqual(await ha.wait('hug-start'),dual);assert.deepEqual(await hb.wait('hug-start'),dual);
+  assert.ok(!hc.messages.some(m=>m.type.startsWith('hug')),'outsider cannot see invitations or accepted gestures');
+  hb.send({type:'hug-accept',ticket});assert.equal((await hb.wait('hug-note')).why,'unavailable','replay not accepted');
+  for(const member of [ha,hb,hc]){const wait=once(member.socket,'close');member.socket.close(1000);await wait}
+  const p=await open(),q=await open();
+  p.send({type:'create',name:'P',...cap});const P=await p.wait('joined');
+  q.send({type:'join',name:'Q',code:P.code,...cap});const Q=await q.wait('joined');await p.wait('peer');
+  await put(p,q,0);await put(q,p,1);
+  p.send({type:'hug-request',to:Q.id});await p.wait('hug-sent');await q.wait('hug-invite');
+  p.send({type:'hug-request',to:Q.id});assert.equal((await p.wait('hug-note')).why,'wait');
+  q.socket.close();assert.equal((await p.wait('hug-note')).why,'left');await p.wait('left');
+  const legacy=await open();legacy.send({type:'join',name:'legacy',code:P.code});await legacy.wait('joined');const l=await p.wait('peer');
+  assert.equal(l.hug,false);await put(legacy,p,1);await delay(25);p.send({type:'hug-request',to:l.id});assert.equal((await p.wait('hug-note')).why,'unavailable');
+  for(const member of [legacy,p]){const wait=once(member.socket,'close');member.socket.close(1000);await wait}
+  console.log('Hugs: grounded and nearby, two-person acceptance, reference-bound nonce, timed expiry, decline, disconnect, cooldown, replay rejection, room isolation, legacy compatibility.');
+  }
   const owner=await open();
   owner.send({type:'create',name:'房主',resumable:true});
   const room=await owner.wait('joined');

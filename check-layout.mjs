@@ -3,9 +3,9 @@ import {Scene,Raycaster,Vector3,PerspectiveCamera} from 'three';
 import {campus} from './src/campus.js';
 import {createSeatPicker} from './src/seating.js';
 import {spots,maps,fromMap,mapFrame} from './src/navigation.js';
-import {courtGate,eastGate,northWall,halls,entryDisplay,displayCeiling} from './src/site-plan.js';
+import {courtGate,eastGate,northWall,halls,entryDisplay,entryPlanting,displayCeiling} from './src/site-plan.js';
 import {podium19,teacherDesk19} from './src/class19.js';
-import {fieldAccess,eastFence,westFence,northFence,southFence,fenceHeight} from './src/field-access.js';
+import {fieldAccess,eastFence,westFence,northFence,southFence,fenceHeight,athletics,athleticsShiftX} from './src/field-access.js';
 
 // Geometry-only smoke test. Texture drawing is covered by a real browser.
 const noop=()=>{};
@@ -24,6 +24,11 @@ const courts=world.plans.filter(p=>p.kind==='court');
 assert.equal(fields.length,1,'small map must show exactly one track');
 assert.equal(courts.length,1,'hard courts must be shown as one group');
 assert.ok(fields[0].x<0&&courts[0].z<fields[0].z,'west track and northern hard courts');
+assert.deepEqual([fields[0].x,fields[0].z,fields[0].w,fields[0].d],
+  [athletics.x,athletics.z,94,178], 'the whole oval moves without resizing');
+assert.deepEqual([courts[0].x,courts[0].z,courts[0].w,courts[0].d],
+  [-220,-226,102,59], 'the separate northern courts stay fixed');
+assert.ok(eastFence<-154&&eastFence>-156,'fence close to the lane while leaving the road intact');
 const sportNames=[];
 scene.traverse(o=>{if(/操场|田径场|篮球场/.test(o.name))sportNames.push(o.name)});
 assert.deepEqual(sportNames.sort(),['田径场','篮球场'].sort(),'3D scene sports grounds must match the map');
@@ -130,7 +135,9 @@ const net=scene.getObjectByName('绿色菱形围网');
 assert.ok(net?.isInstancedMesh&&net.count>100,'weather-resistant mesh should be drawn around the field');
 assert.ok(world.plans.some(p=>p.kind==='fence'),'outline is drawn on the map');
 for(const {z} of fieldAccess){
-  for(let x=-204;x<=-145;x+=.25){
+  // Test the same depth inside the translated track, stopping before the
+  // south football goal rather than creating a pass through its net.
+  for(let x=-204+athleticsShiftX;x<=-145;x+=.25){
     for(const edge of [-1.9,0,1.9])assert.ok(world.clear(x,z+edge),'open sports approach blocked at '+x+', '+(z+edge));
   }
 }
@@ -139,22 +146,50 @@ for(const [x,z] of [[eastFence,-97],[westFence,-108],[-222,northFence],[-218,sou
   assert.ok(Math.abs(world.obstacleHeight(x,z)-(fenceHeight+.25))<.001,'net should not turn into a high invisible flight wall');
 }
 const gate=spots[1].walk;
-const {x:displayX,z:displayZ,yaw:displayYaw}=entryDisplay;
-assert.ok(world.clear(displayX,displayZ),'双柱之间保留步行空间');
+const {x:displayX,z:displayZ,yaw:displayYaw,notice,stones,halfLane,postSpan,postOffset}=entryDisplay;
+const closeTo=(p,u,v,dx,dy,label)=>{
+  const [x,y,z]=p,q=new Vector3(x,y,z).project(photo);
+  const screenX=(1+q.x)*853,screenY=(1-q.y)*639.5;
+  assert.ok(q.z>0&&q.z<1&&Math.abs(screenX-u)<dx&&Math.abs(screenY-v)<dy,
+    label+' 实拍位置偏差 '+screenX.toFixed(1)+','+screenY.toFixed(1));
+  return screenX;
+};
+// Keep the source photo fit for the LED, but test the guide independently:
+// a single photograph from the right cannot fix how far left the board is.
+const guide=spots.find(s=>s.name==='入校大屏');
+const {air:[cx,cz,,yaw,down],galleryHeight,photo:lens}=guide;
+const review=new PerspectiveCamera(lens.fov,lens.aspect,.04,500);
+review.position.set(cx,galleryHeight,cz);
+review.rotation.set(-down,yaw,lens.roll,'YXZ');review.updateMatrixWorld();
+const reference=entryDisplay.photo;
+const photo=new PerspectiveCamera(reference.fov,reference.aspect,.04,500);
+photo.position.set(reference.x,reference.y,reference.z);
+photo.rotation.set(reference.pitch,reference.yaw,reference.roll,'YXZ');photo.updateMatrixWorld();
+function visible(x,y,z){
+  const q=new Vector3(x,y,z).project(review);
+  assert.ok(q.z>0&&q.z<1&&Math.abs(q.x)<.98&&Math.abs(q.y)<.98,'入口导览未完整显示 '+[x,y,z]);
+}
+assert.ok(world.clear(cx,cz)&&world.clear(displayX,displayZ),'导览及双柱之间保留空间');
+assert.equal(world.plans.filter(p=>p.kind==='screen').length,1,'入校大屏不能重复生成');
+function screenPoint(u,h,d){
+  return [displayX+u*Math.cos(displayYaw)+d*Math.sin(displayYaw),h,
+    displayZ-u*Math.sin(displayYaw)+d*Math.cos(displayYaw)];
+}
 for(const side of [-1,1]){
-  const px=displayX+side*2.72*Math.cos(displayYaw);
-  const pz=displayZ-side*2.72*Math.sin(displayYaw);
-  assert.ok(!world.clear(px,pz),'大屏柱脚应有碰撞');
+  const post=screenPoint(side*postSpan/2,.146,postOffset);
+  assert.ok(!world.clear(post[0],post[2]),'大屏柱脚应有碰撞');
+  const top=screenPoint(side*entryDisplay.width/2,entryDisplay.top,.452);
+  const lower=screenPoint(side*entryDisplay.width/2,entryDisplay.bottom,.452);
+  const isLeft=side<0;
+  visible(...top);visible(...post);
+  closeTo(post,isLeft?1066:1350,isLeft?1076:1108,17,19,'大屏立柱');
+  closeTo(top,isLeft?955:1460,isLeft?621:470,12,12,'屏框上边');
+  closeTo(lower,isLeft?955:1514,938,13,10,'屏框下边');
   assert.ok(displayCeiling(displayX+side*5.1*Math.cos(displayYaw),
     displayZ-side*5.1*Math.sin(displayYaw))>entryDisplay.top,'飞行不可穿过屏幕两端');
 }
 assert.equal(displayCeiling(displayX,displayZ+2),0);
-for(let x=2;x<30;x+=.24)assert.ok(world.clear(x,-34.4),'入校横路应畅通');
-const {notice,stones,pole,walk:[cx,cz,yaw,pitch]}=entryDisplay;
-const photo=new PerspectiveCamera(70,1706/1278,.055,500);
-photo.position.set(cx,1.57,cz);
-photo.rotation.set(pitch,yaw,0,'YXZ');photo.updateMatrixWorld();
-function pixelX(x,y,z){return (new Vector3(x,y,z).project(photo).x+1)*853}
+for(let x=-20;x<30;x+=.24)assert.ok(world.clear(x,-34.4),'入校横路应畅通');
 function boardPoint(u,d=0){
   return [notice.x+u*Math.cos(notice.yaw)+d*Math.sin(notice.yaw),
     notice.z-u*Math.sin(notice.yaw)+d*Math.cos(notice.yaw)];
@@ -163,28 +198,43 @@ for(let u=-2*notice.step;u<=2*notice.step;u+=.1){
   assert.ok(!world.clear(...boardPoint(u)),'左侧宣传栏不可穿过');
   assert.ok(world.clear(...boardPoint(u,1.2)),'宣传栏前应留出通道');
 }
-for(let x=2.5;x<16.5;x+=.1)assert.ok(world.clear(x,-36.895),'石球后方留通道 x='+x);
-assert.ok(!world.clear(...pole));
+// The left hedge must back the full length of the cabinets, with a
+// narrow paved footing and no planting spilling into the reading aisle.
+assert.equal(halfLane,8);
+assert.ok(entryPlanting.every(([, ,w,d,h])=>w>0&&d>0&&h>0),'绿化宽深必须为正');
+assert.ok(Math.abs(notice.yaw-Math.PI/2)<1e-6,'栏面应朝向通道');
+for(const i of [-2,-1,0,1,2]){
+  const [x,z]=boardPoint(i*notice.step);
+  assert.ok(x<0&&z< -37&&z>=-45.8,'展板应在左侧路沿上');
+  assert.ok(Math.abs(world.walkHeight(x,z)-.064)<1e-5,'柜脚应落在左侧窄砖带上');
+  assert.ok(entryPlanting.some(([a,b,w,d])=>Math.abs(z-b)<d/2&&x-a-w/2>.105&&x-a-w/2<.23),
+    '左边每个展板脚座背后必须紧贴绿篱');
+  visible(x,notice.top,z);visible(x,.146,z);
+}
+const width=halfLane*2,pitch=width/6;
 assert.equal(stones.length,6);
-// DS01: the row of cases recedes behind the granite balls, with its
-// near projected end overlapping the edge of the screen, not a second island.
-assert.ok(Math.abs((notice.yaw-entryDisplay.yaw)-Math.PI/2)<.07,'展板沿同一灌木近垂直于大屏');
-const edge=Array.from({length:5},(_,i)=>boardPoint((i-2)*notice.step));
-for(const [x,z] of edge){
-  assert.ok(x>8&&x<11.5&&z< -37&&z>=-45.80,'四联告示牌在大屏同侧且位于石球之后');
-  assert.ok(world.walkHeight(x,z)>0,'牌脚落在窄砖带上');
+for(const [i,[x,z]] of stones.entries()){
+  assert.ok(Math.abs(x-(-halfLane+pitch*(i+.5)))<1e-6&&Math.abs(z+36.32)<1e-6,
+    '六球等距横跨整条路口，端部各留半格');
+  assert.ok(!world.clear(x,z)&&world.walkHeight(x,z)>0&&world.obstacleHeight(x,z)<.71,
+    '石墩有落地碰撞，不能形成空中墙');
+  visible(x,.454,z);
 }
 for(let x=-19;x<=-10;x+=.2)assert.ok(world.clear(x,-35.825),'西侧旧栏原位置不留碰撞');
-for(let z=-34;z>=-48;z-=.25){
-  for(const x of [-5,0,1.5,6.3])assert.ok(world.clear(x,z),'中轴通路畅通 '+x+','+z);
+for(const [x,z] of [[3.16,-38.12],[5.52,-38.03],[11.45,-36.32],[13.49,-36.32]]){
+  assert.ok(world.clear(x,z)&&world.obstacleHeight(x,z)===0,'旧杆、树和屏前石墩不留碰撞');
 }
-// Original photo remains the registration for the stones.
-for(const [i,[x,z]] of stones.entries()){
-  assert.ok(!world.clear(x,z)&&world.walkHeight(x,z)>0,'石球应落在铺砖上并有碰撞');
-  assert.ok(world.clear(x-1,z),'相邻石球之间可步行');
-  const u=pixelX(x,.45,z);
-  assert.ok(Math.abs(u-[632,662,695,738,791,844][i])<13,'石球沿路缘排列');
+// One historical right-hand stone position now falls within the rounded
+// collision margin of the hedge; check the bed, not an obsolete stone.
+assert.equal(world.obstacleHeight(9.25,-36.32),entryPlanting.find(b=>b[5]===-1)[4]);
+assert.ok(world.clear(9.25,-36.06),'右侧灌木前没有旧石墩阻挡');
+for(let z=-34;z>=-48;z-=.1){
+  for(const x of [-7.30,-2*pitch,-pitch,0,pitch,2*pitch,7.30])
+    assert.ok(world.clear(x,z),'每个球间隙与两侧都能直接走进广场 '+[x,z]);
+  if(z< -36.90)for(let x=-7.30;x<=7.30;x+=.12)
+    assert.ok(world.clear(x,z),'石球后方的整条人行道不得有树、黄杆、绿篱 '+[x,z]);
 }
+console.log('Entry: left-edge board with 5 paved feet, six evenly pitched stones, 7 clear paths, no tree or pole.');
 for(let s=0;s<29;s+=.1){
   assert.ok(world.clear(gate[0]-s*Math.sin(gate[2]),gate[1]-s*Math.cos(gate[2])),'校门入口受阻');
 }

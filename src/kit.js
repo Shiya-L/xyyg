@@ -34,7 +34,7 @@ export function kit(scene){
     m.compose(v(x,y,z),quat,v(w,h,d));
     batches.get(key).items.push([m.clone(),color]);
   }
-  const box=(x,y,z,w,h,d,col,a=0,cast=true)=>push(boxes,mat,x,y,z,w,h,d,col,a,cast);
+  const box=(x,y,z,w,h,d,col,a=0,cast=true,surface=mat)=>push(boxes,surface,x,y,z,w,h,d,col,a,cast);
   const cyl=(x,y,z,r,h,c)=>push(tube,mat,x,y,z,r,h,r,c);
   const orb=(x,y,z,r,c,lit=false)=>push(ball,lit?glow:mat,x,y,z,r,r,r,c,0,!lit);
   const slab=(x,z,w,d,c,y=.04,a=0,material=flat)=>push(floor,material,x,y,z,w,1,d,c,a,false);
