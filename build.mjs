@@ -121,13 +121,13 @@ await Promise.all([
   writeFile(join(DIST_DIR, 'index.html.br'), htmlComp.br),
 ]);
 
-const blockingIds = new Set(['chongli-plinth', 'fp-right-arm', 'campus-pa-horn']);
+const blockingIds = new Set(['chongli-plinth', 'fictional-passage', 'class-wings', 'plaza-ginkgo', 'tree-surround', 'landscape-bench', 'landscape-drain', 'fp-right-arm', 'campus-pa-horn', 'red-wall-pa']);
 const blockingModelGz = modelStats
   .filter(s => blockingIds.has(s.id))
   .reduce((sum, s) => sum + s.gzKB, 0);
 const smallMapKB = textureStats.find(s => s.key === 'map-small')?.webpKB ?? 0;
 const outdoorModelGz = modelStats
-  .filter(s => !blockingIds.has(s.id) && s.id !== 'classroom' && s.id !== 'tafi-v7')
+  .filter(s => !blockingIds.has(s.id) && s.id !== 'classroom' && s.id !== 'tafi-v7' && s.id !== 'facade-study')
   .reduce((sum, s) => sum + s.gzKB, 0);
 const outdoorTexKB = textureStats
   .filter(s => !s.key.startsWith('floor-') && s.key !== 'map-large' && s.key !== 'map-small')

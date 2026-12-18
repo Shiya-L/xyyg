@@ -51,7 +51,7 @@ inv.select(35);assert.equal(inv.selection,1);
 assert.ok(inv.quickMove(9).ok);assert.equal(inv.inspect()[1].kind,'snack');
 inv.transfer(1,35);assert.equal(inv.selection,1);assert.equal(inv.inspect()[35].kind,'snack');
 inv.sort();assert.equal(inv.inspect()[9].kind,'snack');assert.equal(inv.inspect()[0].kind,'drink');assert.deepEqual(count(inv),initial);
-const before=JSON.stringify(inv.inspect());for(const invalid of [NaN,0,-1,1.5,73])assert.ok(!inv.purchase('snack',invalid).ok);
+const before=JSON.stringify(inv.inspect());for(const invalid of [NaN,0,-1,1.5,Infinity,Number.MAX_SAFE_INTEGER+1])assert.ok(!inv.purchase('snack',invalid).ok);
 assert.ok(!inv.purchase('snack',13).ok);assert.equal(inv.credits,25);assert.equal(JSON.stringify(inv.inspect()),before);
 let seed=27182818;const rand=max=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)%max);
 for(let r=0;r<1500;r++){const [i,j]=[rand(INVENTORY_SLOTS),rand(INVENTORY_SLOTS)];switch(rand(6)){case 0:inv.transfer(i,j);break;case 1:inv.transfer(i,j,true);break;case 2:inv.split(i);break;case 3:inv.quickMove(i);break;case 4:inv.favorite(i);inv.sort();break;case 5:inv.select(i)}assert.deepEqual(count(inv),initial);}

@@ -4,7 +4,7 @@ import * as T from 'three';
 // display and its model are unrelated. The fallback name is opt-in.
 export const ENTRY_LED_MATS = new Set(['IN01.09_LED','CAMPUS_ENTRY_LED_LEGACY']);
 const legacyName='CAMPUS_ENTRY_LED_LEGACY';
-const LIMIT_BYTES=120*1024*1024,LIMIT_EDGE=1920,LIMIT_PIXELS=1920*1080;
+const MAX_EDGE=1920,MAX_PIXELS=1920*1080,OPEN_TIMEOUT=45000;
 const VIDEO_INPUT='video/*,.mp4,.webm,.ogv,.m4v,.mov';
 
 export function chooseEntryVideoPanel(scene) {
@@ -39,8 +39,15 @@ export function entryVideoFit(screenAspect,videoWidth,videoHeight) {
   return a>=screenAspect?[1,screenAspect/a]:[a/screenAspect,1];
 }
 
-function createMaterial(target,video,fit) {
-  const tex=new T.VideoTexture(video);
+// Limit only the small GPU upload surface, not the file selected by the player.
+export function entryVideoTextureSize(width,height,maxTextureSize=MAX_EDGE) {
+  if(!Number.isFinite(width)||!Number.isFinite(height)||width<1||height<1)return [0,0];
+  const edge=Number.isFinite(maxTextureSize)&&maxTextureSize>=1?Math.min(MAX_EDGE,Math.floor(maxTextureSize)):MAX_EDGE;
+  const scale=Math.min(1,edge/Math.max(width,height),Math.sqrt(MAX_PIXELS/(width*height)));
+  return [Math.max(1,Math.floor(width*scale)),Math.max(1,Math.floor(height*scale))];
+}
+function createMaterial(target,canvas,fit) {
+  const tex=new T.CanvasTexture(canvas);
   tex.colorSpace=T.SRGBColorSpace;
   tex.flipY=target.flipY;
   tex.minFilter=tex.magFilter=T.LinearFilter;
@@ -68,7 +75,7 @@ function createMaterial(target,video,fit) {
   return {tex,mat};
 }
 
-export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()=>{},maxDistance=74}={}) {
+export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()=>{},maxDistance=74,maxTextureSize=MAX_EDGE}={}) {
   let target=scene?chooseEntryVideoPanel(scene):null;
   const cam=new T.Vector3(),proj=new T.Matrix4(),fr=new T.Frustum(),now=()=>performance.now();
   const d=typeof document==='undefined'?null:document;
@@ -92,7 +99,7 @@ export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()
     return target;
   }
   function visible(){
-    if(!camera||!target||d.hidden)return false;
+    if(!camera||!target||!d||d.hidden)return false;
     camera.updateWorldMatrix(true,false);
     cam.setFromMatrixPosition(camera.matrixWorld).sub(target.sphere.center);
     if(cam.lengthSq()>maxDistance*maxDistance||cam.dot(target.normal)<=0)return false;
@@ -105,6 +112,17 @@ export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()
     else if(p.frameTimer==='raf')windowRef.cancelAnimationFrame(p.request);
     p.request=null;p.frameTimer=null;
   }
+  function drawFrame(p) {
+    if(p!==current||!p.ctx||p.video.readyState<2)return false;
+    try {
+      p.ctx.drawImage(p.video,0,0,p.canvas.width,p.canvas.height);
+      if(p.tex)p.tex.needsUpdate=true;
+      return true;
+    } catch {
+      fail(p,'无法绘制视频画面，已恢复原画。请试 H.264 编码的 MP4。');
+      return false;
+    }
+  }
   function updateFrame(p) {
     if(p!==current||p.request!==null||!p.wanted||p.video.paused)return;
     const tick=(stamp,meta)=>{
@@ -112,7 +130,7 @@ export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()
       if(p!==current||!p.wanted||p.video.paused)return;
       if(stamp-p.lastRender>=1000/24-2&&
          (meta?.mediaTime!==undefined||p.video.currentTime!==p.lastMedia)){
-        p.lastRender=stamp;p.lastMedia=p.video.currentTime;invalidate();
+        if(drawFrame(p)){p.lastRender=stamp;p.lastMedia=p.video.currentTime;invalidate()}
       }
       updateFrame(p);
     };
@@ -135,7 +153,8 @@ export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()
     if(p.url)windowRef.URL.revokeObjectURL(p.url);
     p.url=null;
     p.tex?.dispose();p.mat?.dispose();
-    p.tex=p.mat=null;
+    if(p.canvas){p.canvas.width=0;p.canvas.height=0}
+    p.tex=p.mat=p.ctx=p.canvas=null;
   }
   function stop(){
     if(disposed||!target)return;
@@ -152,7 +171,7 @@ export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()
     p.pending=true;
     Promise.resolve(p.video.play()).then(()=>{
       if(p!==current||!p.wanted){p.video.pause();return}
-      p.hasPlayed=true;updateFrame(p);
+      updateFrame(p);
     },error=>{
       if(p!==current||!p.wanted||error?.name==='AbortError')return;
       if(error?.name==='NotAllowedError'){
@@ -175,7 +194,10 @@ export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()
       if(!pausedByUser)set('ready','已选本机视频，靠近大屏自动播放。');
       return;
     }
-    set('playing','正在本机静音循环播放。');
+    const v=p.video,c=p.canvas;
+    set('playing',c.width===v.videoWidth&&c.height===v.videoHeight?
+      '正在本机静音循环播放。':
+      '本机静音循环｜原片 '+v.videoWidth+'×'+v.videoHeight+'，大屏 '+c.width+'×'+c.height+'。');
     tryPlay(p);updateFrame(p);invalidate();
   }
   function pause(){
@@ -194,38 +216,48 @@ export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()
     if(disposed||!target||!windowRef||!file)return false;
     if(!(file instanceof windowRef.File))return false;
     stop();
-    if(file.size<=0 || file.size>LIMIT_BYTES){
-      fail(null,'视频为空或超过 120 MB，已保留原画。');return false;
+    if(file.size<=0){
+      fail(null,'视频是空文件，已保留原画。');return false;
     }
     const e=d.createElement('video');
-    e.muted=true;e.defaultMuted=true;e.volume=0;e.loop=true;e.playsInline=true;e.crossOrigin=null;
+    e.muted=true;e.defaultMuted=true;e.volume=0;e.loop=true;e.playsInline=true;
+    // HTMLMediaElement streams this local object URL. Do not copy or cache source bytes in JS.
     e.setAttribute('playsinline','');e.preload='auto';e.disableRemotePlayback=true;
     let url;
     try{url=windowRef.URL.createObjectURL(file)}catch{fail(null,'无法打开本机视频，已保留原画。');return false}
-    const p={video:e,url,events:new AbortController(),request:null,loadTimer:null,tex:null,mat:null,wanted:null,
-             frameTimer:null,pending:false,retryWhenSettled:false,hasPlayed:false,lastRender:-Infinity,lastMedia:-1};
+    const p={video:e,url,events:new AbortController(),request:null,loadTimer:null,tex:null,mat:null,canvas:null,ctx:null,wanted:null,
+             frameTimer:null,pending:false,retryWhenSettled:false,lastRender:-Infinity,lastMedia:-1};
     current=p;
     const on=(n,f)=>e.addEventListener(n,f,{signal:p.events.signal});
-    const parse=()=>{
-      if(p!==current)return false;
-      if(!e.videoWidth||!e.videoHeight)return false;
-      if(Math.max(e.videoWidth,e.videoHeight)>LIMIT_EDGE||e.videoWidth*e.videoHeight>LIMIT_PIXELS){
-        fail(p,'视频分辨率过高，已保留原画。请选择不超过 1080p 的视频。');return false;
-      }
-      return true;
+    const timeout=(message)=>{
+      windowRef.clearTimeout(p.loadTimer);
+      p.loadTimer=windowRef.setTimeout(()=>fail(p,message),OPEN_TIMEOUT);
     };
-    on('loadedmetadata',parse);
-    on('loadeddata',()=>{
-      if(!parse()||p.mat)return;
+    timeout('读取视频信息超时，已恢复原画。');
+    on('loadedmetadata',()=>{
+      if(p===current&&!p.mat)timeout('视频首帧解码超时，已恢复原画。请试 H.264 编码的 MP4。');
+    });
+    const firstFrame=()=>{
+      if(p!==current||p.mat||e.readyState<2)return;
+      const [width,height]=entryVideoTextureSize(e.videoWidth,e.videoHeight,maxTextureSize);
+      if(!width||!height)return;
+      if(target.mesh.material!==target.poster){fail(p,'大屏画面已被别处修改，未覆盖。');return}
+      const canvas=d.createElement('canvas');canvas.width=width;canvas.height=height;
+      const ctx=canvas.getContext('2d',{alpha:false});
+      if(!ctx){fail(p,'无法创建视频画布，已恢复原画。');return}
+      ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='medium';
+      p.canvas=canvas;p.ctx=ctx;
+      if(!drawFrame(p))return;
       windowRef.clearTimeout(p.loadTimer);p.loadTimer=null;
       const fit=entryVideoFit(target.aspect,e.videoWidth,e.videoHeight);
-      const {tex,mat}=createMaterial(target,e,fit);
+      const {tex,mat}=createMaterial(target,canvas,fit);
       p.tex=tex;p.mat=mat;
-      if(target.mesh.material!==target.poster){fail(p,'大屏画面已被别处修改，未覆盖。');return}
-      target.mesh.material=mat;tex.needsUpdate=true;invalidate();tickVisibility();
-    });
-    on('error',()=>fail(p,'浏览器无法解码这段视频，已恢复原画。请试 H.264 的 MP4 或 WebM。'));
-    p.loadTimer=windowRef.setTimeout(()=>fail(p,'视频读取超时，已恢复原画。'),12500);
+      target.mesh.material=mat;invalidate();tickVisibility();
+    };
+    on('loadeddata',firstFrame);on('canplay',firstFrame);
+    on('error',()=>fail(p,e.error?.code===2?
+      '读取本地视频失败，已恢复原画。请确认文件仍在，然后重选。':
+      '当前浏览器或设备无法解码这段视频，已恢复原画。请试 H.264 编码的 MP4 或 WebM。'));
     set('loading','正在读取本机视频…');
     e.src=p.url;e.load();
     return true;

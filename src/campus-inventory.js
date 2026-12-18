@@ -102,8 +102,8 @@ export function createInventory(){
   favorite(at){if(!valid(at)||!slots[at])return null;const v=!(slots[at].fav);if(v)slots[at].fav=true;else delete slots[at].fav;return v;},
   purchase(kind,qty=1){
    const price=item(kind)?.cost;if(!price)return {ok:false,reason:'不出售该物品'};
-   if(!Number.isSafeInteger(qty)||qty<1||qty>72)return {ok:false,reason:'购买数量无效'};
-   if(credits<price*qty)return {ok:false,reason:'校园币不足'};
+   if(!Number.isSafeInteger(qty)||qty<1)return {ok:false,reason:'购买数量无效'};
+   if(qty>Math.floor(credits/price))return {ok:false,reason:'校园币不足'};
    if(capacity(kind)<qty)return {ok:false,reason:'背包空间不足'};
    const trial=copy(),placed=enter(trial,kind);
    for(let i=1;i<qty;i++)enter(trial,kind);

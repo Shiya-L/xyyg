@@ -75,6 +75,9 @@ export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[],
   const teaching=teachingFacades(k,H,poster,models.chongliPlinth,fitted,mountFictionalPassage(k,models.fictionalPassage));
   // Local x follows the wing. The two wings beside the southern court
   // have their galleries on +Z and share a separate facade layout.
+  // Purely virtual fixtures, registered by existing exterior generators. No floor access is changed.
+  const speakerBank=(name,x,z,heading,heights)=>k.paWalls.push({name,x,z,heading,heights});
+  const floorPoints=(n,spacing=H,first=2.48)=>Array.from({length:n},(_,i)=>first+i*spacing);
   function wing(x,z,len,d,floors,style='ivory',name='',rot=0){
     const redWall=style==='red'||style==='room', special=name==='崇学楼',classroom=style==='room'||special;
     const southGallery=special||name==='崇礼楼';
@@ -95,6 +98,9 @@ export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[],
     const enclosedStreet=chongxin||chongxinReturn;
     const side=t=>enclosedStreet?-t:t;
     const X=(u,t)=>x+u*a+side(t)*b, Z=(u,t)=>z-u*b+side(t)*a;
+    const end=chongxin?1:-1,uPA=end*(len/2+.006),tPA=Math.min(d*.235,1.88);
+    const bankName=name||(style==='dorm'?'校园生活区':style==='office'?'公共楼宇':'教学区');
+    speakerBank(bankName,X(uPA,tPA),Z(uPA,tPA),rot-end*PI/2,floorPoints(floors));
     const tanwei=!!(models.tanwei||models.pending?.tanwei) && style==='science' && z===-143 && x===-96;
     const crop=chongxinSite.cutX-x, clipFloor=chongxinSite.ceiling;
     const rawBox=(u,y,t,w,h,d,c,cast=true,surface)=>box(X(u,t),y,Z(u,t),w,h,d,c,rot,cast,surface);
@@ -495,6 +501,7 @@ export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[],
   }
   function main(){
     if(models.main||models.pending?.main){
+      speakerBank('行政楼',-42.51,-199.8,PI/2,floorPoints(6));
       mark(0,-202,85,18);shadow(0,-202,85*1.35,18*2.2);
       block(0,-202,85,18);
       for(const s of [-1,1])block(s*3.95,-184.45,1.46,3.55,1.95);
@@ -516,6 +523,7 @@ export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[],
     // Looking west: #7 on the right has its gallery towards the yard.
     // Both galleries face +Z; keep the interactive demo room open on -Z.
     for(const z of [-57.75,-99]){
+      speakerBank('教学区',-53.99,z-1.64,-PI/2,floorPoints(6,3.42,2.48));
       mark(-96,z+1.30,84,14.1,'red');shadow(-96,z,113.4,25.3);
       if(z===-99)block(-96,z,84,11.5,20.65);
       else {
@@ -526,6 +534,7 @@ export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[],
       }
       for(let i=z===-99?3:0;i<=18;i++)block(-137.7+i*83.4/18,z+8.05,.53,.56,20.6);
     }
+    speakerBank('教学区',-137.81,-80.2,PI/2,floorPoints(5,3.72,2.48));
     mark(-132.5,-78.375,10.6,29.75,'red');
     block(-132.5,-78.375,10.6,29.75,20.65);
     shadow(-132.5,-78.375,23,40);
@@ -655,6 +664,7 @@ export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[],
   wing(20,-239,32,11,2,'office');          // infirmary behind the administration
   // Assembly hall and gym. Clerestories, ribbed roofs and low perimeter walls.
   for(const [x,z,w,d,h] of [[-108,-18,52,24,12],[290,-86,21,67,14]]){
+    speakerBank('场馆',x-w/2-.006,z+1.6,PI/2,[2.65]);
     mark(x,z,w,d);block(x,z,w,d,h+1);
     box(x,h/2,z,w,h,d,0xe0dbce);
     box(x,.72,z,w+.15,1.44,d+.15,0x898e8a);

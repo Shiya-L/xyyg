@@ -1,6 +1,9 @@
 // Local photographic comparisons. These are camera fits, not site surveys.
 // Ordinary starts, shared URLs, multiplayer and published pages ignore them.
 const poses={
+  'landscape-detail':{p:[131.2,1.73,-31.8],look:[154.5,0,-31.9],fov:61},
+  'wall-pa':{p:[50.2,4.3,-53.2],look:[57,5.4,-55.5],fov:56},
+  'plaza-planting':{p:[27.8,2.65,-75],look:[35.7,2.65,-84.1],fov:57},
   'entry-photo':{p:[34.6999745,2.1353836,-21.2581452],yaw:.95207837,pitch:.24734272,roll:.01849772,fov:55.93272},
   'entry-plan':{p:[0,39,-40.2],look:[0,0,-40.21],fov:20},
   'entry-angle':{p:[12.4,7.4,-24.3],look:[-1.3,1.2,-40.28],fov:40},

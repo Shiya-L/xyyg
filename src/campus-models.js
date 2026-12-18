@@ -4,11 +4,12 @@ import {registerChongxinWall} from './chongxin-wall.js';
 import {retireBakedBin} from './campus-bin-replacements.js';
 import {shiftAthleticsAsset} from './sport-shift.js';
 import {athleticsShiftX} from './field-access.js';
-
 export const ZONE_LABELS={
   main:'行政楼',teaching:'六号楼与七号楼',mainGate:'南正门',
   sport:'运动区设施',gate:'门内大屏与读报栏',classroom:'十九班内景',
   chongliPlinth:'崇礼楼南廊石柱脚',classWings:'崇礼、崇学一层教室',
+  landscapeBench:'外观 · 条板休憩凳',landscapeDrain:'外观 · 铸铁雨水篦',
+  plazaGinkgo:'广场黄叶银杏',plazaTreeWell:'广场透水树池铺装',
   exteriorWindows:'外立面 · 晴窗与檐面',fictionalPassage:'虚构公共雨棚廊',
   tanwei:'探微楼东端',
 };
@@ -19,6 +20,10 @@ const MODEL_KEY_MAP={
   classWings:'class-wings',
   exteriorWindows:'exterior-windows',
   fictionalPassage:'fictional-passage',
+  landscapeBench:'landscape-bench',
+  landscapeDrain:'landscape-drain',
+  plazaGinkgo:'plaza-ginkgo',
+  plazaTreeWell:'tree-surround',
 };
 const modelKey=id=>MODEL_KEY_MAP[id]||id;
 
@@ -93,7 +98,7 @@ async function fetchZone(id,onProgress){
     if(id==='exteriorWindows')finishExteriorMaterial(m);
     if(m.map)m.map.anisotropy=4;
     if(m.transparent)m.depthWrite=false;
-    o.castShadow=id!=='classroom'&&!m.transparent;
+    o.castShadow=id!=='plazaTreeWell'&&id!=='plazaGinkgo'&&id!=='classroom'&&!m.transparent;
     o.receiveShadow=!m.isMeshBasicMaterial;
     if(id==='classWings'&&!m.transparent&&m.emissive){m.emissive.copy(m.color);m.emissiveIntensity=.26;}
     if(id==='classroom'&&m.emissive&&m.emissive.getHex()===0){

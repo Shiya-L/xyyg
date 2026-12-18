@@ -1,3 +1,4 @@
+import {bindFacadeStudy} from './facade-study.js';
 import {marketMask,marketRoofAt} from './indoor-market.js';
 import {installCampusRadio} from './campus-radio.js';
 import {loadRadioHorn,mountRadioSpeakers} from './campus-radio-speakers.js';
@@ -10,7 +11,7 @@ import {v,PI} from './kit.js';
 import {campus} from './campus.js';
 import {loadMainGate,isLegacyGate} from './main-gate.js';
 import {loadPlinthModel,loadCampusZone,loadClassroomModel,hasModelZone} from './campus-models.js';
-import {MODELS,MODEL_SIZES} from './asset-manifest.js';
+import {MODELS,MODEL_SIZES,TEXTURES} from './asset-manifest.js';
 import {loadBakedImage,onBakedTextureReady} from './baked.js';
 import {makeWalker,cameraDistance,jumpHeight,JUMP_TIME} from './walker.js';
 import {SKIN_OPTIONS,normalizeSkin} from './walker-skins.js';
@@ -18,6 +19,7 @@ import {loadNaiwa} from './naiwa-player.js';
 import {lighting} from './light.js';
 import {createWeather} from './weather.js';
 import {createSnowCover} from './snow-cover.js';
+import {loadExteriorBrickMap} from './exterior-brick.js';
 import {applyReview} from './local-scene-review.js';
 import {createMouseLook, mousePitch} from './mouse-look.js';
 import {mainRoofHeight,redRoofHeight} from './main-roof.js';
@@ -60,13 +62,18 @@ async function start(){
   for(const id of outdoorQueue)pending[id]=true;
   if(expectClassroom)pending.classroom=true;
   if(progressBar)progressBar.style.width='35%';
-  const [chongliPlinth,fictionalPassage,classWings,naiwa,nativeArm,radioHorn]=await Promise.all([
+  const [chongliPlinth,fictionalPassage,classWings,landscapeBench,landscapeDrain,plazaGinkgo,plazaTreeWell,naiwa,nativeArm,radioHorn,redBrickMap]=await Promise.all([
     loadPlinthModel(),
     loadCampusZone('fictionalPassage'),
     loadCampusZone('classWings'),
+    loadCampusZone('landscapeBench'),
+    loadCampusZone('landscapeDrain'),
+    loadCampusZone('plazaGinkgo'),
+    loadCampusZone('plazaTreeWell'),
     loadNaiwa(scene),
     loadFirstPersonArm(),
     loadRadioHorn(),
+    TEXTURES['clay-albedo']?loadExteriorBrickMap(TEXTURES['clay-albedo'],TEXTURES['clay-normal']):Promise.resolve(null),
     loadBakedImage('map-small'),
   ]);
   if(progressBar)progressBar.style.width='100%';
@@ -75,11 +82,17 @@ async function start(){
   if(chongliPlinth)models.chongliPlinth=chongliPlinth;
   if(fictionalPassage)models.fictionalPassage=fictionalPassage;
   if(classWings)models.classWings=classWings;
+  if(landscapeBench)models.landscapeBench=landscapeBench;
+  if(landscapeDrain)models.landscapeDrain=landscapeDrain;
+  if(plazaGinkgo)models.plazaGinkgo=plazaGinkgo;
+  if(plazaTreeWell)models.plazaTreeWell=plazaTreeWell;
   let gate=null;
   const nonCampus=new Set(scene.children);
-  const world=campus(scene,gate,models);
+  const world=campus(scene,gate,models,redBrickMap);
   const radios=mountRadioSpeakers(scene,radioHorn,world);
+  canvas.dataset.pavingDetail=redBrickMap?'native':'fallback';
   canvas.dataset.radioSpeakers=String(radios.filter(e=>e.art).length);
+  canvas.dataset.radioWallSpeakers=String(radios.filter(e=>e.wall&&e.art).length);
   const snowCover=createSnowCover(scene.children.filter(o=>!nonCampus.has(o)),[...world.seatRooms,marketMask]);
   const activeModelList=()=>Object.keys(models).filter(k=>k!=='chongliPlinth'&&k!=='pending').join(',');
   canvas.dataset.models=activeModelList();
@@ -266,7 +279,7 @@ async function start(){
   let weather='clear';
   function setWeather(value){
     if(!['clear','rain','snow'].includes(value))return;
-    weather=value;skies.set(value);snowCover.set(value==='snow');light.change(time,weather);
+    weather=value;world.setExteriorWeather(value);skies.set(value);snowCover.set(value==='snow');light.change(time,weather);
     canvas.dataset.weather=value;
     document.querySelectorAll('[data-weather]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-pressed',String(el.dataset.weather===value))});
     dirty=true;
@@ -366,7 +379,7 @@ async function start(){
       prevMouse=[e.clientX,e.clientY];
     }
   });
-  const isDialog=()=>guide.open||manual.open||$('#room-dialog').open||$('#chat-dialog').open||$('#skin-dialog').open||$('#guestbook-dialog').open||$('#assistant-dialog').open||$('#hs-summary').open||$('#terr-summary').open||!!$('#campus-pack')?.open||!!$('#campus-radio')?.open;
+  const isDialog=()=>guide.open||manual.open||$('#room-dialog').open||$('#chat-dialog').open||$('#skin-dialog').open||$('#guestbook-dialog').open||$('#assistant-dialog').open||$('#hs-summary').open||$('#terr-summary').open||$('#facade-study-dialog').open||!!$('#campus-pack')?.open||!!$('#campus-radio')?.open;
   let lastMapX=NaN,lastMapZ=NaN,lastMapYaw=NaN,lastMapIndex=-1,lastMapPeers='';
   const map=(full=false)=>{
     let s=ground()?walker:orbit;
@@ -1163,6 +1176,10 @@ async function start(){
     if(tour)select(index,'fly',false,true);
   };
 
+  bindFacadeStudy({
+    beforeOpen(){options.open=false;releaseLook();cancel();keys.clear();stopStick();touchLift=0;lastSpace=-Infinity;},
+    afterClose(){keys.clear();canvas.focus({preventScroll:true});dirty=true;}
+  });
   $('#help').onclick=()=>{releaseLook();cancel();manual.showModal()};
   $('#tags').onclick=()=>{showTags=!showTags;updateUI()};
   $('#full').onclick=async()=>{
@@ -1253,7 +1270,7 @@ async function start(){
   stick.onpointermove=e=>{if(stick.hasPointerCapture(e.pointerId))dragStick(e)};
   function stopStick(){stickX=stickY=0;stick.firstChild.style.transform='none'}
   stick.onlostpointercapture=stopStick;
-  entryVideo=createEntryScreenVideo({scene,camera,invalidate:()=>{dirty=true},notify:toast});
+  entryVideo=createEntryScreenVideo({scene,camera,maxTextureSize:renderer.capabilities.maxTextureSize,invalidate:()=>{dirty=true},notify:toast});
   entryVideo.mountSettings(document.querySelector('#options .options-panel'));
   const campusItems=createCampusItems({scene,camera,world,models,canvas,toast,invalidate:()=>{dirty=true},pickDoor:pickClassDoor,
     onModal(){releaseLook();keys.clear();stopStick();touchLift=0;lastSpace=-Infinity;cancel();},

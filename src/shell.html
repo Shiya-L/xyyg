@@ -58,7 +58,7 @@
         <button id="tags" aria-pressed="true"><i data-i="pin"></i>地标</button>
         <button id="play"><i data-i="play"></i><span>自动导览</span></button><button id="reset"><i data-i="home"></i>回到全景</button>
         <button id="full"><i data-i="full"></i>全屏</button><button id="help" aria-haspopup="dialog"><i data-i="help"></i>操作说明</button>
-        <button id="campus-pack-open" type="button"><span>背包</span></button><button id="seat" hidden>坐下看看</button>
+        <button type="button" id="facade-study-open" aria-haspopup="dialog">建筑样片</button><button id="campus-pack-open" type="button"><span>背包</span></button><button id="seat" hidden>坐下看看</button>
       </div></div>
     </section>
   </details>
@@ -341,6 +341,12 @@
     <ul id="terr-sum-list" class="hs-sum-list"></ul>
   </div>
   <div class="room-buttons"><button type="button" id="terr-sum-again">再来一局</button><form method="dialog"><button type="submit">返回大厅</button></form></div>
+</dialog>
+<dialog id="facade-study-dialog" aria-labelledby="facade-study-title">
+  <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>
+  <h2 id="facade-study-title">橙柱米墙 · 建筑样片</h2>
+  <div id="facade-study-stage"><p id="facade-study-status" role="status">正在加载模型…</p></div>
+  <div class="facade-study-foot"><p>拖动看窗框的深度，滚轮或双指缩放。仅展示外观，不对应实际楼栋位置。</p><button id="facade-study-reset" type="button">重置视角</button></div>
 </dialog>
 <dialog id="manual">
   <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>

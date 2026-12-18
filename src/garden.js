@@ -167,7 +167,12 @@ const palette = {
   sapling: [0x64835b, 0x798e50, 0x57784e, 0x6c8b50]
 };
 
-export function createGarden(scene) {
+export function createGarden(scene,benchTemplate=null) {
+  const benchParts=[],benchTransforms=[];
+  if(benchTemplate){
+    benchTemplate.updateMatrixWorld(true);
+    benchTemplate.traverse(o=>{if(o.isMesh)benchParts.push(o)});
+  }
   const green = new THREE.MeshLambertMaterial({map: leafMap(), vertexColors: true});
   const solid = new THREE.MeshLambertMaterial();
   const glass = new THREE.MeshLambertMaterial({emissive: 0x665b3d});
@@ -503,6 +508,12 @@ export function createGarden(scene) {
     }
   }
   function bench(x, z, rotation = 0) {
+    if(benchParts.length){
+      const position=new THREE.Vector3(x,.085,z);
+      const q=new THREE.Quaternion().setFromAxisAngle(Y,rotation);
+      benchTransforms.push(new THREE.Matrix4().compose(position,q,new THREE.Vector3(1,1,1)));
+      return;
+    }
     const p = localFrame(x, z, rotation), iron = 0x3e4846;
     const wood = [0xb97346, 0xc48755, 0xab663e];
     const box = (u, y, v, w, h, d, tint) =>
@@ -517,6 +528,13 @@ export function createGarden(scene) {
     }
   }
   function finish() {
+    if(benchTransforms.length)for(const part of benchParts){
+      const mesh=new THREE.InstancedMesh(part.geometry,part.material,benchTransforms.length);
+      mesh.name='garden/native-timber-seat';mesh.castShadow=true;mesh.receiveShadow=true;
+      const transform=new THREE.Matrix4();
+      benchTransforms.forEach((m,i)=>mesh.setMatrixAt(i,transform.multiplyMatrices(m,part.matrixWorld)));
+      mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();scene.add(mesh);
+    }
     for (const [name, {geometry, material, matrices, colors}] of batches) {
       if (!matrices.length) continue;
       const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
