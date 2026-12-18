@@ -20,6 +20,7 @@ xyyg-server*.tar.gz
 *.env.*
 !.env.example
 !deploy/xyyg.env.example
+!deploy/assistant.env.example
 *.bak
 *.bak.*
 

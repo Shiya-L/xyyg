@@ -53,12 +53,6 @@ function safeClass(value){
   if(typeof value!=='string')return '';
   return chatText(value,16);
 }
-const DEFAULT_GUESTBOOK=[
-  {id:'seed-1',name:'一高老同学',year:'2023届',className:'高三(19)班',message:'晚上十点下晚自习从崇学楼冲出来，广场路灯和微风永远记得。',createdAt:'2026-06-08T14:00:00.000Z'},
-  {id:'seed-2',name:'梧桐叶',year:'2021届',className:'高三(8)班',message:'又回红楼庭院和田径场逛了一圈，祝学弟学妹们金榜题名！',createdAt:'2026-06-09T09:30:00.000Z'},
-  {id:'seed-3',name:'自习室常客',year:'在校生',className:'高三(19)班',message:'在19班打开番茄钟刷完一套理综，敦品励学，自强不息！',createdAt:'2026-06-10T12:15:00.000Z'},
-  {id:'seed-4',name:'藤架下的风',year:'2019届',className:'高三(3)班',message:'毕业好几年了，还能在网上和老同学一起回母校逛逛真好。',createdAt:'2026-06-11T08:20:00.000Z'},
-];
 function pose(value){
   if(!Array.isArray(value)||value.length<9||value.length>13||!value.every(Number.isFinite))return null;
   const [x,y,z,yaw,phase,motion,jump,fly,visible,sitting=0,crouch=0,pitch=0,flashOn=0]=value;
@@ -102,16 +96,52 @@ function toFsPath(value){
   return resolve(String(value));
 }
 
+export function readAssistantConfig(env=process.env){
+  function readInt(name,fallback,min,max){
+    const raw=env?.[name];
+    if(raw===undefined||String(raw).trim()==='')return fallback;
+    const trimmed=String(raw).trim();
+    const val=Number(trimmed);
+    if(!/^\d+$/.test(trimmed)||!Number.isInteger(val))return fallback;
+    return Math.min(max,Math.max(min,val));
+  }
+  function readFloat(name,fallback,min,max){
+    const raw=env?.[name];
+    if(raw===undefined||String(raw).trim()==='')return fallback;
+    const val=Number(String(raw).trim());
+    if(!Number.isFinite(val))return fallback;
+    return Math.min(max,Math.max(min,val));
+  }
+  return {
+    deepseekApiKey:String(env?.DEEPSEEK_API_KEY||'').trim(),
+    deepseekBaseUrl:String(env?.DEEPSEEK_BASE_URL||'https://api.deepseek.com').trim().replace(/\/+$/,'')||'https://api.deepseek.com',
+    deepseekModel:String(env?.DEEPSEEK_MODEL||'deepseek-chat').trim()||'deepseek-chat',
+    assistantPerMin:readInt('ASSISTANT_PER_MIN',6,0,10000),
+    assistantWindowMs:readInt('ASSISTANT_WINDOW_MS',60000,1000,3600000),
+    assistantDailyCap:readInt('ASSISTANT_DAILY_CAP',500,0,1000000),
+    assistantMaxConcurrent:readInt('ASSISTANT_MAX_CONCURRENT',8,0,500),
+    assistantMaxTokens:readInt('ASSISTANT_MAX_TOKENS',300,64,2048),
+    assistantTimeoutMs:readInt('ASSISTANT_TIMEOUT_MS',25000,3000,120000),
+    assistantTemperature:readFloat('ASSISTANT_TEMPERATURE',0.65,0,1.5),
+  };
+}
+
 export function createCampusServer(options={}){
   const defaultGuestbook=process.env.GUESTBOOK_FILE||(process.env.STATE_DIRECTORY?resolve(process.env.STATE_DIRECTORY,'guestbook.json'):resolve('.cache/guestbook.json'));
+  const assistantDefaults=readAssistantConfig(process.env);
   const {root=new URL('./dist',import.meta.url),guestbookFile=defaultGuestbook,
     knowledgeFile=new URL('./data/campus-knowledge.md',import.meta.url),
-    deepseekApiKey=(process.env.DEEPSEEK_API_KEY||'').trim(),
-    deepseekBaseUrl=(process.env.DEEPSEEK_BASE_URL||'https://api.deepseek.com').replace(/\/+$/,''),
-    deepseekModel=(process.env.DEEPSEEK_MODEL||'deepseek-chat').trim(),
+    deepseekApiKey=assistantDefaults.deepseekApiKey,
+    deepseekBaseUrl=assistantDefaults.deepseekBaseUrl,
+    deepseekModel=assistantDefaults.deepseekModel,
     assistantFetch=globalThis.fetch,
-    assistantPerMin=Number(process.env.ASSISTANT_PER_MIN||6),
-    assistantDailyCap=Number(process.env.ASSISTANT_DAILY_CAP||500),
+    assistantPerMin=assistantDefaults.assistantPerMin,
+    assistantWindowMs=assistantDefaults.assistantWindowMs,
+    assistantDailyCap=assistantDefaults.assistantDailyCap,
+    assistantMaxConcurrent=assistantDefaults.assistantMaxConcurrent,
+    assistantMaxTokens=assistantDefaults.assistantMaxTokens,
+    assistantTimeoutMs=assistantDefaults.assistantTimeoutMs,
+    assistantTemperature=assistantDefaults.assistantTemperature,
     guestbookIntervalMs=10000,hideSec=HIDE_DEFAULTS.hideSec,hugTtlMs=HUG_TTL,hugCooldownMs=2300,
     maxClients,maxRooms,maxPeers,resumeMs,heartbeatMs,chatIntervalMs,syncHz}={...readSettings({}),...options};
   const rootDir=toFsPath(root);
@@ -133,8 +163,8 @@ export function createCampusServer(options={}){
     }
     return cachedSystemPrompt??=buildSystemPrompt('新野县第一高级中学（新野一高），校训：敦品励学 · 自强不息。');
   }
-  const assistantHits=new Map(); // ip -> number[] timestamps in last 60s
-  let assistantDay='',assistantDayCount=0;
+  const assistantHits=new Map(); // ip -> number[] timestamps in sliding window
+  let assistantDay='',assistantDayCount=0,assistantInFlight=0;
   function beijingClock(){
     const d=new Date(Date.now()+8*3600000);
     return {
@@ -145,10 +175,13 @@ export function createCampusServer(options={}){
   function checkAssistantQuota(ip,now){
     const {day}=beijingClock();
     if(day!==assistantDay){assistantDay=day;assistantDayCount=0}
+    if(assistantMaxConcurrent>0&&assistantInFlight>=assistantMaxConcurrent){
+      return {ok:false,status:429,error:'现在咨询的同学比较多，请稍等几秒再试试！'};
+    }
     if(assistantDailyCap>0&&assistantDayCount>=assistantDailyCap){
       return {ok:false,status:429,error:'小助手今天回答太多问题去充会儿电啦，明天再来找我吧！'};
     }
-    const prev=(assistantHits.get(ip)||[]).filter(t=>now-t<60000);
+    const prev=(assistantHits.get(ip)||[]).filter(t=>now-t<assistantWindowMs);
     if(assistantPerMin>0&&prev.length>=assistantPerMin){
       assistantHits.set(ip,prev);
       return {ok:false,status:429,error:'提问有点快啦，稍微歇几秒再问我吧！'};
@@ -156,7 +189,7 @@ export function createCampusServer(options={}){
     prev.push(now);
     assistantHits.set(ip,prev);
     if(assistantHits.size>1024){
-      for(const [k,arr] of assistantHits)if(!arr.some(t=>now-t<60000))assistantHits.delete(k);
+      for(const [k,arr] of assistantHits)if(!arr.some(t=>now-t<assistantWindowMs))assistantHits.delete(k);
     }
     assistantDayCount++;
     return {ok:true};
@@ -176,7 +209,7 @@ export function createCampusServer(options={}){
         if(Array.isArray(raw)){guestbook=raw.slice(0,500);return guestbook}
       }catch{}
     }
-    guestbook=DEFAULT_GUESTBOOK.map(item=>({...item}));
+    guestbook=[];
     return guestbook;
   }
   function saveGuestbook(list){
@@ -379,8 +412,9 @@ export function createCampusServer(options={}){
           return;
         }
         const controller=new AbortController();
-        const timeout=setTimeout(()=>controller.abort(),25000);
+        const timeout=setTimeout(()=>controller.abort(),assistantTimeoutMs);
         req.on('close',()=>controller.abort());
+        assistantInFlight++;
         try{
           const systemPrompt=await getSystemPrompt();
           const {hm}=beijingClock();
@@ -395,8 +429,8 @@ export function createCampusServer(options={}){
             body:JSON.stringify({
               model:deepseekModel,
               stream:true,
-              max_tokens:300,
-              temperature:.65,
+              max_tokens:assistantMaxTokens,
+              temperature:assistantTemperature,
               messages:[{role:'system',content:systemPrompt},...history,{role:'user',content:userContent}],
             }),
             signal:controller.signal,
@@ -433,6 +467,7 @@ export function createCampusServer(options={}){
             sseWrite(res,{done:true,clean:fallback.reply,goto:fallback.goto,source:'local'});
           }
         }finally{
+          assistantInFlight=Math.max(0,assistantInFlight-1);
           clearTimeout(timeout);
           if(!res.writableEnded)res.end();
         }
@@ -456,6 +491,9 @@ export function createCampusServer(options={}){
         status:'ok',uptime:Math.floor(process.uptime()),onlinePlayers,rooms:rooms.size,
         connections:ws.clients.size,reservedSlots:occupiedSlots-onlinePlayers,maxClients,maxPeers,
         port:server.address().port,maxRooms,resumeMs,heartbeatMs,chatIntervalMs,syncHz,
+        assistant:{mode:deepseekApiKey?'deepseek':'local',perMin:assistantPerMin,windowMs:assistantWindowMs,
+          dailyCap:assistantDailyCap,maxConcurrent:assistantMaxConcurrent,maxTokens:assistantMaxTokens,
+          timeoutMs:assistantTimeoutMs,dayCount:assistantDayCount,inFlight:assistantInFlight},
         memoryMB:Math.round(process.memoryUsage().rss/1024/1024)
       };
       res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});

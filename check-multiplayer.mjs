@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {WebSocket} from 'ws';
-import {createCampusServer,readSettings} from './server.mjs';
+import {createCampusServer,readAssistantConfig,readSettings} from './server.mjs';
 
 const settings=readSettings({
   MAX_CLIENTS:'12',MAX_ROOMS:'2',MAX_PEERS:'2',RESUME_MS:'600',
@@ -81,7 +81,9 @@ try{
   assert.equal(status0.onlinePlayers,0);
   assert.deepEqual(status0.rooms,[]);
   const gb0=await (await fetch(origin+'/api/guestbook')).json();
-  assert.ok(gb0.entries.length>=1&&gb0.years.length>=1,'guestbook returns seeded entries');
+  assert.equal(gb0.entries.length,0,'guestbook starts empty without default seed messages');
+  assert.equal(gb0.total,0);
+  assert.deepEqual(gb0.years,[]);
   const gbBad=await fetch(origin+'/api/guestbook',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'测试',year:'bad',message:'hello'})});
   assert.equal(gbBad.status,400);
   const gbPost=await fetch(origin+'/api/guestbook',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'学长甲',year:'2020届',className:'高三(19)班',message:'祝母校越来越好！'})});
@@ -324,6 +326,32 @@ try{
 }
 
 // Campus Assistant (/api/assistant) tests: local FAQ fallback, mocked DeepSeek SSE stream & [前往:...] parsing, and rate limit
+// Assistant env override config + local FAQ fallback + DeepSeek SSE proxy tests
+const cfgDefault=readAssistantConfig({});
+assert.equal(cfgDefault.assistantPerMin,6);
+assert.equal(cfgDefault.assistantWindowMs,60000);
+assert.equal(cfgDefault.assistantDailyCap,500);
+assert.equal(cfgDefault.assistantMaxConcurrent,8);
+assert.equal(cfgDefault.assistantMaxTokens,300);
+assert.equal(cfgDefault.assistantTimeoutMs,25000);
+const cfgOverride=readAssistantConfig({
+  DEEPSEEK_API_KEY:' sk-env-test ',
+  ASSISTANT_PER_MIN:'0',
+  ASSISTANT_WINDOW_MS:'12000',
+  ASSISTANT_DAILY_CAP:'0',
+  ASSISTANT_MAX_CONCURRENT:'16',
+  ASSISTANT_MAX_TOKENS:'512',
+  ASSISTANT_TIMEOUT_MS:'40000',
+  ASSISTANT_TEMPERATURE:'0.45',
+});
+assert.equal(cfgOverride.deepseekApiKey,'sk-env-test');
+assert.equal(cfgOverride.assistantPerMin,0);
+assert.equal(cfgOverride.assistantWindowMs,12000);
+assert.equal(cfgOverride.assistantDailyCap,0);
+assert.equal(cfgOverride.assistantMaxConcurrent,16);
+assert.equal(cfgOverride.assistantMaxTokens,512);
+assert.equal(cfgOverride.assistantTimeoutMs,40000);
+assert.equal(cfgOverride.assistantTemperature,0.45);
 const asLocalApp=createCampusServer({...readSettings({MAX_CLIENTS:'4',MAX_ROOMS:'1',MAX_PEERS:'2'}),guestbookFile:null,deepseekApiKey:'',assistantPerMin:2});
 const asMockApp=createCampusServer({
   ...readSettings({MAX_CLIENTS:'4',MAX_ROOMS:'1',MAX_PEERS:'2'}),
@@ -331,13 +359,18 @@ const asMockApp=createCampusServer({
   deepseekApiKey:'sk-test-mock',
   deepseekModel:'deepseek-chat',
   assistantPerMin:5,
+  assistantMaxTokens:420,
+  assistantTemperature:0.5,
   assistantFetch:async(url,init)=>{
     assert.match(String(url),/\/chat\/completions$/);
     assert.equal(init.headers.Authorization,'Bearer sk-test-mock');
     const sent=JSON.parse(init.body);
     assert.equal(sent.stream,true);
+    assert.equal(sent.max_tokens,420);
+    assert.equal(sent.temperature,0.5);
     assert.equal(sent.messages[0].role,'system');
     assert.match(sent.messages[0].content,/新野县第一高级中学/);
+    assert.match(sent.messages[0].content,/男生宿舍区小卖部/);
     const chunks=[
       'data: '+JSON.stringify({choices:[{delta:{content:'你好同学！19班在东侧崇学楼。'}}]})+'\n\n',
       'data: '+JSON.stringify({choices:[{delta:{content:'[前往:高三（19）班]'}}]})+'\n\n',

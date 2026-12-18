@@ -40,13 +40,17 @@ export function createGuestbook({dialog, prepare, onClosed, getDefaultName, toas
   }
 
   function renderEntries(entries, total) {
-    countEl.textContent = entries.length === total
-      ? `共 ${total} 条校友寄语`
-      : `筛选出 ${entries.length} / ${total} 条`;
+    countEl.textContent = total === 0
+      ? '暂无校友寄语'
+      : entries.length === total
+        ? `共 ${total} 条校友寄语`
+        : `筛选出 ${entries.length} / ${total} 条`;
     if (!entries.length) {
       const empty = document.createElement('li');
       empty.className = 'gb-empty';
-      empty.textContent = '当前筛选条件下还没有留言，来写下第一条吧。';
+      empty.textContent = total === 0
+        ? '读报栏还是空的，来写下第一条校友寄语吧！'
+        : '当前筛选条件下还没有留言，试试清除筛选吧。';
       listEl.replaceChildren(empty);
       return;
     }
