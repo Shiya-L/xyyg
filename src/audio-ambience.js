@@ -288,6 +288,72 @@ export function createCampusAudio() {
     osc.stop(now + 0.04);
   }
 
+  function playTerrCapture(gained = 10, hasIsland = false) {
+    const c = ensureContext();
+    if (!c) return;
+    const now = c.currentTime + 0.01;
+    const notes = hasIsland
+      ? [523.25, 659.25, 783.99, 1046.5] // C5 E5 G5 C6 for Go island capture!
+      : gained >= 30
+        ? [523.25, 659.25, 783.99]
+        : [587.33, 783.99];
+    notes.forEach((freq, i) => {
+      const t = now + i * 0.055;
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(hasIsland ? 0.13 : 0.095, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      osc.connect(g).connect(c.destination);
+      osc.start(t);
+      osc.stop(t + 0.3);
+    });
+  }
+
+  function playTerrCut(isSelfVictim = false) {
+    const c = ensureContext();
+    if (!c) return;
+    const now = c.currentTime + 0.01;
+    const tones = isSelfVictim
+      ? [[440, 196, 0.24, 0], [311, 147, 0.26, 0.09]]
+      : [[987.77, 1318.5, 0.12, 0], [1318.5, 1760, 0.18, 0.08]];
+    for (const [f0, f1, dur, off] of tones) {
+      const t = now + off;
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.type = isSelfVictim ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(f0, t);
+      osc.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(isSelfVictim ? 0.09 : 0.12, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(g).connect(c.destination);
+      osc.start(t);
+      osc.stop(t + dur + 0.03);
+    }
+  }
+
+  function playTerrGolden() {
+    const c = ensureContext();
+    if (!c) return;
+    const now = c.currentTime + 0.01;
+    [880, 1174.66, 1318.5].forEach((freq, i) => {
+      const t = now + i * 0.07;
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.08, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      osc.connect(g).connect(c.destination);
+      osc.start(t);
+      osc.stop(t + 0.38);
+    });
+  }
+
   return {
     setEnabled,
     setMode,
@@ -296,6 +362,9 @@ export function createCampusAudio() {
     playWhistle,
     playTagSound,
     playFlashlightClick,
+    playTerrCapture,
+    playTerrCut,
+    playTerrGolden,
     isEnabled: () => enabled,
   };
 }

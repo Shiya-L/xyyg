@@ -29,6 +29,8 @@ import {createCampusAudio} from './audio-ambience.js';
 import {createPomodoro} from './pomodoro.js';
 import {createGuestbook} from './guestbook.js';
 import {createHideSeek} from './hide-seek.js';
+import {createTerritory} from './territory.js';
+import {clampToArena} from './territory-rules.js';
 import {createAssistant} from './assistant.js';
 import {eastFence,westFence,northFence,southFence} from './field-access.js';
 
@@ -241,7 +243,7 @@ async function start(){
     canvas.dataset.height=flightAlt.toFixed(2);
   }
   function toggleFreeFlight(){
-    if(hideSeek?.isActive())return;
+    if(hideSeek?.isActive()||territory?.isActive())return;
     if(!ground()||seated||isDialog()||landing)return;
     cancel();lastSpace=-Infinity;
     const floor=flightFloor(walker.x,walker.z);
@@ -321,6 +323,10 @@ async function start(){
   }
   function cycleView(){
     if(!ground()||isDialog()||(seated&&avatar!==tafi))return;
+    if(territory?.isActive()){
+      if(territory.toggleCam()){viewIndex=2;followDepth=0;updateLookUI();dirty=true}
+      return;
+    }
     if(seated)seatCamera=seatCamera===1?2:1;
     else viewIndex=(viewIndex+1)%cameraViews.length;
     followDepth=0;updateLookUI();toast(cameraNames[activeViewIndex()]);dirty=true;
@@ -360,7 +366,7 @@ async function start(){
       prevMouse=[e.clientX,e.clientY];
     }
   });
-  const isDialog=()=>guide.open||manual.open||$('#room-dialog').open||$('#chat-dialog').open||$('#skin-dialog').open||$('#guestbook-dialog').open||$('#assistant-dialog').open||$('#hs-summary').open||!!$('#campus-pack')?.open||!!$('#campus-radio')?.open;
+  const isDialog=()=>guide.open||manual.open||$('#room-dialog').open||$('#chat-dialog').open||$('#skin-dialog').open||$('#guestbook-dialog').open||$('#assistant-dialog').open||$('#hs-summary').open||$('#terr-summary').open||!!$('#campus-pack')?.open||!!$('#campus-radio')?.open;
   let lastMapX=NaN,lastMapZ=NaN,lastMapYaw=NaN,lastMapIndex=-1,lastMapPeers='';
   const map=(full=false)=>{
     let s=ground()?walker:orbit;
@@ -397,7 +403,7 @@ async function start(){
     $('#title').textContent=spots[index].name;
 
     updateSeatUI();
-    $('#campus-pack-open').hidden=!foot||freeFly||landing||hideSeek.isActive();
+    $('#campus-pack-open').hidden=!foot||freeFly||landing||hideSeek.isActive()||territory.isActive();
     $('#walker-actions').hidden=!foot||!!seated&&avatar!==tafi;
     $('#walker-actions').classList.toggle('seat-view-only',!!seated&&avatar===tafi);
     updateFlightUI();
@@ -456,6 +462,10 @@ async function start(){
   function toggleView(){
     if(hideSeek.isActive()){
       toast(hideSeek.isSpectator()?'观战期间保持航拍视角':'躲猫猫进行中，禁止切换航拍模式');
+      return;
+    }
+    if(territory.isActive()){
+      toast('操场围地博弈进行中，按 V 可切换 50° 战术视角与第三人称');
       return;
     }
     if(ground()){
@@ -530,6 +540,9 @@ async function start(){
       const clear=(x,z)=>freeFly?flightAlt>=flightFloor(x,z):world.clear(x,z)&&!campusItems.blocks(x,z);
       if(clear(walker.x+dx,walker.z))walker.x+=dx;
       if(clear(walker.x,walker.z+dz))walker.z+=dz;
+    }
+    if(territory?.isActive()){
+      [walker.x,walker.z]=clampToArena(walker.x,walker.z,.45);
     }
     const actual=Math.hypot(walker.x-px,walker.z-pz);
     if(actual>.001&&!freeFly){
@@ -630,7 +643,7 @@ async function start(){
   campusStatusTimer=setInterval(()=>{if(!document.hidden)refreshCampusStatus()},15000);
 
   function teleportToPeer(peer){
-    if(hideSeek.isActive()){toast('躲猫猫进行中禁止传送');return}
+    if(hideSeek.isActive()||territory.isActive()){toast('对局进行中禁止传送');return}
     if(guide.open)guide.close();
     cancel();resetFreeFlight();seated=null;beforeSeat=null;mapMoved=false;jump=-1;followDepth=0;resetMouse();
     mode='walk';
@@ -693,20 +706,61 @@ async function start(){
     },
   });
 
+  let sprintStamina=1,sprintExhausted=false,sprintRegenWait=0,terrBoostUntil=0;
+  const staminaEl=$('#sprint-stamina'),staminaFill=$('#sprint-stamina-fill');
+  function resetStamina(){
+    sprintStamina=1;sprintExhausted=false;sprintRegenWait=0;terrBoostUntil=0;
+  }
+
+  const territory=createTerritory({
+    scene,audio,toast,
+    send:payload=>multiplayer.sendGame(payload),
+    onEnterMatch(){
+      for(const d of [guide,manual,skinDialog,$('#guestbook-dialog'),$('#assistant-dialog'),$('#room-dialog')])if(d?.open)d.close();
+      cancel();resetFreeFlight();seated=null;beforeSeat=null;jump=-1;followDepth=0;keys.clear();stopStick();
+      resetStamina();
+      prioritizeZone('sport');
+      mode='walk';mapMoved=true;viewIndex=2;
+      skies.set('clear');snowCover.set(false);
+      updateUI();dirty=true;
+    },
+    onExitMatch(){
+      resetStamina();
+      skies.set(weather);snowCover.set(weather==='snow');
+      releaseLook();updateUI();dirty=true;
+    },
+    onTeleport(x,z,yaw){
+      walker={x,z,yaw,pitch:.02};
+      nearestPlace();dirty=true;
+    },
+    onBoost(ms,staminaGain){
+      terrBoostUntil=Math.max(terrBoostUntil,performance.now()+ms);
+      sprintStamina=Math.min(1,sprintStamina+(staminaGain||0));
+      if(sprintStamina>=.25)sprintExhausted=false;
+    },
+    onRefreshUI(){
+      updateUI();dirty=true;
+    },
+  });
+
   const multiplayer=createMultiplayer({scene,dirty:()=>{dirty=true},canOpenChat:()=>!isDialog(),getSkin:()=>selectedSkin,
     handleLocalChat:text=>campusItems.handleLocalChat(text),
     onChatClosed(){keys.clear();canvas.focus({preventScroll:true})},
     prepare(){releaseLook();cancel();keys.clear();stopStick();touchLift=0;lastSpace=-Infinity},
     onTeleportPeer:teleportToPeer,
     onStatusChange(){refreshCampusStatus();lastMapIndex=-1;if(guide.open)map(true)},
-    onGameState:payload=>hideSeek.applyState(payload),
+    onGameState:payload=>{hideSeek.applyState(payload);territory.applyState(payload)},
     onGameClue:msg=>hideSeek.onClue(msg),
     onGameTagged:msg=>hideSeek.onTagged(msg),
-    onDisconnected:()=>hideSeek.reset(),
-    canTeleport:()=>!hideSeek.isActive(),
+    onTerrBoard:msg=>{territory.onBoardUpdate(msg);dirty=true},
+    onTerrDelta:msg=>{territory.onDelta(msg);dirty=true},
+    onTerrGolden:msg=>{territory.onGolden(msg);dirty=true},
+    onTerrEvent:msg=>{territory.onEvent(msg);dirty=true},
+    onDisconnected:()=>{hideSeek.reset();territory.reset();resetStamina()},
+    canTeleport:()=>!hideSeek.isActive()&&!territory.isActive(),
     canSeeOnMap:id=>hideSeek.canSeePeerOnMap(id),
     canSeeNametag:id=>hideSeek.canSeePeerNametag(id),
-    getGameMeta:()=>({
+    getGameMeta:()=>territory.isMode()?territory.getMeta():({
       phase:hideSeek.phase(),
       active:hideSeek.isActive(),
       isHost:hideSeek.isHost(),
@@ -716,10 +770,17 @@ async function start(){
       options:hideSeek.getOptions(),
       roles:hideSeek.getGame()?.roles||{},
     }),
-    onJoined(slot){
-      select(2,'walk',false);
-      const x=spots[2].walk[0]+(slot%4)*2.3,z=spots[2].walk[1]-Math.floor(slot/4)*3.4;
-      [walker.x,walker.z]=safe(x,z);dirty=true;
+    onJoined(slot,joinedMode){
+      if(joinedMode==='territory'){
+        prioritizeZone('sport');
+        select(8,'walk',false);
+        const [tx,tz]=safe(-206.8+(slot%4-1.5)*2.6,-94-Math.floor(slot/4)*3.2);
+        walker={x:tx,z:tz,yaw:0,pitch:.03};dirty=true;
+      }else{
+        select(2,'walk',false);
+        const x=spots[2].walk[0]+(slot%4)*2.3,z=spots[2].walk[1]-Math.floor(slot/4)*3.4;
+        [walker.x,walker.z]=safe(x,z);dirty=true;
+      }
       queueMicrotask(()=>canvas.focus());
     }
   });
@@ -736,7 +797,7 @@ async function start(){
     prepare(){releaseLook();cancel();keys.clear();stopStick();touchLift=0;lastSpace=-Infinity},
     onClosed(){keys.clear();canvas.focus({preventScroll:true})},
     getContext:()=>({spot:spots[index]?.name||'校园全景',timeLabel:['晴日','日落','晚自习','跟随本地时间'][time]||'晴日'}),
-    canNavigate:()=>!hideSeek.isActive()||hideSeek.isSpectator(),
+    canNavigate:()=>!(hideSeek.isActive()&&!hideSeek.isSpectator())&&!territory.isActive(),
     onNavigateSpot(name){
       const idx=spots.findIndex(s=>s.name===name||s.name.includes(name));
       if(idx>=0)select(idx);
@@ -761,14 +822,22 @@ async function start(){
   function positionCamera(){
     settlingCamera=false;
     const view=cameraViews[activeViewIndex()];
-    avatar.root.visible=ground()&&view!=='first';
+    const tactCam=ground()&&territory.isTacticalCam();
+    avatar.root.visible=ground()&&(tactCam||view!=='first');
     if(ground()){
-      camera.fov=camera.aspect<1?75:70;camera.near=.055;
+      camera.fov=tactCam?52:(camera.aspect<1?75:70);camera.near=tactCam?.2:.055;
       const {x,z,yaw,pitch}=walker;
       const {step,height,offGround,inside}=walkerHeight(x,z);
       const crouched=hideSeek.isCrouching();
       const eye=step+(crouched?1.02:1.57)+height;
-      if(seated&&view==='third-front'){
+      if(tactCam){
+        // 50 deg oblique tactical aerial follow-camera centered on player
+        followDepth=0;
+        const elev=50*PI/180, dist=22.5;
+        const horiz=dist*Math.cos(elev), rise=dist*Math.sin(elev);
+        camera.position.set(x+Math.sin(yaw)*horiz,step+1+rise,z+Math.cos(yaw)*horiz);
+        camera.lookAt(x,step+.9,z);
+      }else if(seated&&view==='third-front'){
         // Desks block the walking camera at floor level. Frame the seated
         // character above them, looking from the inside of the classroom.
         const room=seatRoomAt(world.seatRooms,x,z);
@@ -1087,9 +1156,9 @@ async function start(){
   $('#mini').onclick=openMap;
   $('#walk').onclick=()=>{if(!ground())toggleView()};
   $('#fly').onclick=()=>{if(ground())toggleView()};
-  $('#reset').onclick=()=>{if(!hideSeek.isActive())select(0,'fly')};
+  $('#reset').onclick=()=>{if(!hideSeek.isActive()&&!territory.isActive())select(0,'fly')};
   $('#play').onclick=()=>{
-    if(hideSeek.isActive())return;
+    if(hideSeek.isActive()||territory.isActive())return;
     play(!tour);
     if(tour)select(index,'fly',false,true);
   };
@@ -1154,7 +1223,7 @@ async function start(){
       orbit.r=clamp(orbit.r*Math.exp(clamp(e.deltaY*.00125,-.55,.55)),23,690);dirty=true;
       return;
     }
-    if(seated||freeFly||landing||hideSeek.isActive()){wheelPixels=0;return;}
+    if(seated||freeFly||landing||hideSeek.isActive()||territory.isActive()){wheelPixels=0;return;}
     const ticks=e.deltaY*(e.deltaMode===1?34:e.deltaMode===2?innerHeight:1);
     if(!Number.isFinite(ticks)||!ticks)return;
     e.preventDefault();
@@ -1189,16 +1258,16 @@ async function start(){
   const campusItems=createCampusItems({scene,camera,world,models,canvas,toast,invalidate:()=>{dirty=true},pickDoor:pickClassDoor,
     onModal(){releaseLook();keys.clear();stopStick();touchLift=0;lastSpace=-Infinity;cancel();},
     onModalClose(){keys.clear();canvas.focus({preventScroll:true});},
-    state:()=>({walker,avatar,ground:ground(),fly:freeFly||landing,seated:!!seated,dialog:isDialog()||options.open||hideSeek.isActive(),look:mouseLocked()||hoverLook,tour,moving:stepGain>.06})});
-  $('#campus-pack-open').onclick=()=>{if(hideSeek.isActive())return;options.open=false;campusItems.openInventory()};
+    state:()=>({walker,avatar,ground:ground(),fly:freeFly||landing,seated:!!seated,dialog:isDialog()||options.open||hideSeek.isActive()||territory.isActive(),look:mouseLocked()||hoverLook,tour,moving:stepGain>.06})});
+  $('#campus-pack-open').onclick=()=>{if(hideSeek.isActive()||territory.isActive())return;options.open=false;campusItems.openInventory()};
   const motionKeys=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowRight','ArrowDown','ArrowLeft'];
   window.addEventListener('keydown',e=>{
-    if(!hideSeek.isActive()&&campusItems.key(e,options.open||isDialog())){e.preventDefault();return;}
+    if(!hideSeek.isActive()&&!territory.isActive()&&campusItems.key(e,options.open||isDialog())){e.preventDefault();return;}
     if(options.open&&e.code==='Escape'){options.open=false;options.querySelector('summary').focus();return}
     if(options.open)return;
     if(isDialog()||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented||e.isComposing)return;
     if(e.code==='KeyF'&&!e.target.closest?.('input,textarea,select,[contenteditable]')){
-      if(e.repeat)return;
+      if(e.repeat||territory.isActive())return;
       // F is contextual: stand first, then doors/items, then a seat, then inventory (when not in Hide-and-Seek).
       if(seated){seatView();e.preventDefault();return;}
       if(hideSeek.isActive()){
@@ -1211,7 +1280,7 @@ async function start(){
         if(campusItems.openInventory()){e.preventDefault();return;}
       }
     }
-    if(!hideSeek.isActive()&&!e.repeat&&e.code==='KeyR'&&campusItems.begin(true)){e.preventDefault();return}
+    if(!hideSeek.isActive()&&!territory.isActive()&&!e.repeat&&e.code==='KeyR'&&campusItems.begin(true)){e.preventDefault();return}
     if(e.code==='Escape')multiplayer.declineHug();
     if(e.code==='KeyG'&&!e.repeat&&!e.target.closest?.('input,textarea,[contenteditable]')&&multiplayer.pressHug(multiplayerPose())){
       e.preventDefault();return;
@@ -1237,24 +1306,24 @@ async function start(){
       e.preventDefault();keys.add('Space');
       if(e.repeat)return;
       const now=performance.now();
-      if(!hideSeek.isActive()&&now-lastSpace<=280)toggleFreeFlight();
-      else {lastSpace=now;startJump()}
+      if(!hideSeek.isActive()&&!territory.isActive()&&now-lastSpace<=280)toggleFreeFlight();
+      else if(!territory.isRespawning(now)){lastSpace=now;startJump()}
       return;
     }
     if(e.repeat)return;
     if(e.code==='Space'&&seated&&e.target.tagName!=='BUTTON'){e.preventDefault();return}
     if(e.code==='Space'&&(e.target.tagName!=='BUTTON'||e.target.id==='fly'||e.target.id==='walk')){e.preventDefault();toggleView()}
-    if(e.code==='KeyC'&&!e.repeat){if(!hideSeek.isActive())select(10)}
-    if(e.code==='KeyM')openMap();
+    if(e.code==='KeyC'&&!e.repeat){if(!hideSeek.isActive()&&!territory.isActive())select(10)}
+    if(e.code==='KeyM'&&!territory.isActive())openMap();
     if(e.code==='KeyN'&&!hideSeek.isActive())applyTimeMode(time+1,true);
     if(e.code==='KeyB')$('#audio').click();
-    if(e.code==='KeyU')guestbook.open();
-    if(e.code==='KeyK')assistant.open();
-    if(e.code==='KeyP'&&!hideSeek.isActive()){pomodoro.toggle();updateUI()}
+    if(e.code==='KeyU'&&!territory.isActive())guestbook.open();
+    if(e.code==='KeyK'&&!territory.isActive())assistant.open();
+    if(e.code==='KeyP'&&!hideSeek.isActive()&&!territory.isActive()){pomodoro.toggle();updateUI()}
     if(e.code==='KeyL')$('#share').click();
-    if(e.code==='KeyY'&&!hideSeek.isActive()&&campusItems.inspectToy()){e.preventDefault();return;}
-    if(e.code==='BracketLeft'&&!hideSeek.isActive())select(index-1,spots[index].indoor?returnView:mode);
-    if(e.code==='BracketRight'&&!hideSeek.isActive())select(index+1,spots[index].indoor?returnView:mode);
+    if(e.code==='KeyY'&&!hideSeek.isActive()&&!territory.isActive()&&campusItems.inspectToy()){e.preventDefault();return;}
+    if(e.code==='BracketLeft'&&!hideSeek.isActive()&&!territory.isActive())select(index-1,spots[index].indoor?returnView:mode);
+    if(e.code==='BracketRight'&&!hideSeek.isActive()&&!territory.isActive())select(index+1,spots[index].indoor?returnView:mode);
     if(e.key==='?'||(e.code==='Slash'&&e.shiftKey)){e.preventDefault();releaseLook();cancel();manual.showModal();return}
     if(e.code==='KeyH'){
       const hidden=document.body.classList.toggle('clean');
@@ -1304,14 +1373,41 @@ async function start(){
         else updateFlightUI();
         dirty=true;
       }
-      const x=hideSeek.isBlinded()?0:key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+stickX;
-      const z=hideSeek.isBlinded()?0:key('KeyS','ArrowDown')-key('KeyW','ArrowUp')+stickY;
+      const frozen=hideSeek.isBlinded()||territory.isRespawning(now);
+      const x=frozen?0:key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+stickX;
+      const z=frozen?0:key('KeyS','ArrowDown')-key('KeyW','ArrowUp')+stickY;
+      const useStamina=ground()&&!freeFly&&!landing&&(territory.isActive()||(hideSeek.isActive()&&!hideSeek.isSpectator()));
+      const wantSprint=!!(x||z)&&key('ShiftLeft','ShiftRight')&&!hideSeek.isCrouching();
+      let sprinting=false;
+      if(useStamina){
+        if(wantSprint&&!sprintExhausted&&sprintStamina>0){
+          sprinting=true;
+          sprintStamina=Math.max(0,sprintStamina-dt*.27);
+          sprintRegenWait=.55;
+          if(sprintStamina<=.001){sprintStamina=0;sprintExhausted=true}
+        }else{
+          if(sprintRegenWait>0)sprintRegenWait=Math.max(0,sprintRegenWait-dt);
+          else{
+            sprintStamina=Math.min(1,sprintStamina+dt*.22);
+            if(sprintExhausted&&sprintStamina>=.25)sprintExhausted=false;
+          }
+        }
+        staminaEl.hidden=false;
+        staminaEl.classList.toggle('low',sprintStamina<.3&&!sprintExhausted);
+        staminaEl.classList.toggle('exhausted',sprintExhausted);
+        staminaFill.style.width=Math.round(sprintStamina*100)+'%';
+      }else{
+        staminaEl.hidden=true;
+        sprinting=wantSprint;
+      }
       if(x||z){
-        const speed=dt*(key('ShiftLeft','ShiftRight')&&!hideSeek.isCrouching()?2.35:1)/Math.max(1,Math.hypot(x,z));
+        const sprintMult=useStamina?(sprinting?1.65:1):(sprinting?2.35:1);
+        const boostMult=territory.isActive()&&terrBoostUntil>now?1.18:1;
+        const speed=dt*sprintMult*boostMult/Math.max(1,Math.hypot(x,z));
         if(ground()){
           if(freeFly){const pace=dt*28/Math.max(1,Math.hypot(x,z));move(x*pace,z*pace)}
           else if(!landing){
-            const basePace=index===10||index===11?2.5:5;
+            const basePace=territory.isActive()?5.6:(index===10||index===11?2.5:5);
             const pace=basePace*hideSeek.speedMultiplier();
             move(x*speed*pace,z*speed*pace);
           }
@@ -1340,13 +1436,14 @@ async function start(){
     }))dirty=true;
     if(multiplayer.tick(now,dt,multiplayerPose))dirty=true;
     if(hideSeek.tick(now,dt,{walker,walkerY:walkerHeight(walker.x,walker.z).step,camera,viewIndex:activeViewIndex(),peers:multiplayer.getRawPeers()}))dirty=true;
+    if(territory.tick(now,dt,walker,multiplayer.getRawPeers()))dirty=true;
     const inClass19View=index===10||(camera.position.x>66&&camera.position.x<92&&camera.position.z>-110&&camera.position.z<-86&&camera.position.y<10);
     if(inClass19View&&!document.hidden&&world.updateClock(Date.now()))dirty=true;
     const animate=!reduce&&!document.hidden&&!isDialog()&&now-lastPaint>85&&camera.position.distanceToSquared(flagOrigin)<46000;
-    const wetFrame=!hideSeek.isActive()&&weather!=='clear'&&!document.hidden&&!isDialog()&&skies.visible&&now-lastPaint>=(reduce?100:1000/30);
+    const wetFrame=!hideSeek.isActive()&&!territory.isActive()&&weather!=='clear'&&!document.hidden&&!isDialog()&&skies.visible&&now-lastPaint>=(reduce?100:1000/30);
     if(dirty||animate||settlingCamera||wetFrame){
       positionCamera();if(review)applyReview(camera,review);entryVideo.tickVisibility();
-      const handFrame=campusItems.paint(firstHands.ready&&!review&&avatar===steve&&cameraViews[activeViewIndex()]==='first'&&!hideSeek.isActive());
+      const handFrame=campusItems.paint(firstHands.ready&&!review&&avatar===steve&&cameraViews[activeViewIndex()]==='first'&&!hideSeek.isActive()&&!territory.isActive());
       updateSeatUI();world.wave(now*.001);light.dome.position.copy(camera.position);
       const cp=camera.position;
       if(!classroomRequested&&cp.y<24&&cp.x>50&&cp.x<110&&cp.z>-125&&cp.z<-70)ensureClassroom();
@@ -1364,7 +1461,7 @@ async function start(){
         refreshCampusStatus();
       }
     }
-    if(!document.hidden&&!hideSeek.isActive())campusRadio.update(now);
+    if(!document.hidden&&!hideSeek.isActive()&&!territory.isActive())campusRadio.update(now);
     requestAnimationFrame(frame);
   }
   function applySharedPosition(){

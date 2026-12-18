@@ -114,6 +114,35 @@
   <button id="hs-crouch-btn" class="glass" type="button" aria-pressed="false" hidden>蹲伏<kbd class="key">C</kbd></button>
   <button id="hs-whistle-btn" class="glass" type="button" hidden>挑衅口哨<kbd class="key">E</kbd></button>
 </div>
+<div id="sprint-stamina" class="glass" hidden aria-label="冲刺体力">
+  <span>冲刺 <kbd class="key">Shift</kbd></span>
+  <div class="stamina-track"><i id="sprint-stamina-fill"></i></div>
+</div>
+<div id="terr-hud" hidden>
+  <div class="terr-top glass">
+    <div id="terr-bar" class="terr-bar" aria-label="领地占比"></div>
+    <div class="terr-meta">
+      <div id="terr-scores" class="terr-scores"></div>
+      <strong id="terr-timer" class="terr-timer">03:00</strong>
+    </div>
+  </div>
+  <div id="terr-banner" class="glass" role="status" hidden></div>
+</div>
+<div id="terr-respawn" hidden>
+  <div class="terr-respawn-box">
+    <p id="terr-respawn-title">基地重生中</p>
+    <strong id="terr-respawn-timer">4.0s</strong>
+    <small>重生后回到己方安全领地，继续围地反杀</small>
+  </div>
+</div>
+<div id="terr-status" class="glass" hidden>
+  <strong id="terr-state-text">安全领地</strong>
+  <small>WASD 走位 · Shift 冲刺 · V 切战术/背视视角</small>
+</div>
+<div id="terr-mini-wrap" class="glass" hidden>
+  <canvas id="terr-mini-canvas" width="200" height="320" aria-label="操场实时围地棋盘"></canvas>
+  <span>操场棋盘 · 40×64</span>
+</div>
 <dialog id="guide">
   <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>
   <h2>校园地图<button type="button" id="map-zoom" aria-pressed="false">放大地图</button></h2>
@@ -136,6 +165,7 @@
         <legend>建房模式 <small>加入已有房间时自动跟随房主</small></legend>
         <label class="mode-opt"><input type="radio" name="room-mode" value="roam" checked><span><strong>自由漫游</strong><small>逛校园、聊天、一起拍照打卡</small></span></label>
         <label class="mode-opt"><input type="radio" name="room-mode" value="hideseek"><span><strong>校园躲猫猫</strong><small>深夜手电 · 全校开放 · 2–8 人</small></span></label>
+        <label class="mode-opt"><input type="radio" name="room-mode" value="territory"><span><strong>操场围地博弈</strong><small>围棋围吃 · 断链反杀 · 2–8 人</small></span></label>
       </fieldset>
       <div id="room-hs-create" class="hs-opts" hidden>
         <label>单局时长
@@ -143,6 +173,14 @@
         </label>
         <label>被抓后
           <select id="hs-create-caught"><option value="infect" selected>加入搜捕（感染）</option><option value="spectate">进入观战（禁言）</option></select>
+        </label>
+      </div>
+      <div id="room-terr-create" class="hs-opts" hidden>
+        <label>单局时长
+          <select id="terr-create-sec"><option value="120">2 分钟（快节奏）</option><option value="180" selected>3 分钟（推荐）</option><option value="300">5 分钟（持久战）</option></select>
+        </label>
+        <label>阵营方式
+          <select id="terr-create-team"><option value="auto" selected>自动（2–3 人混战 / 4+ 红蓝）</option><option value="teams">红蓝团战</option><option value="ffa">自由混战</option></select>
         </label>
       </div>
       <div class="room-buttons"><button type="button" id="room-create">创建房间</button><button type="button" id="room-join">加入房间</button></div>
@@ -163,6 +201,21 @@
       <div class="room-buttons hs-ctrl-btns">
         <button type="button" id="hs-start-btn">开始躲猫猫</button>
         <button type="button" id="hs-stop-btn" hidden>结束本局</button>
+      </div>
+    </div>
+    <div id="room-terr-panel" hidden>
+      <div class="hs-panel-head"><strong>操场围地博弈 · 断链反杀</strong><span id="room-terr-status">等待房主开局</span></div>
+      <div id="room-terr-opts" class="hs-opts">
+        <label>单局时长
+          <select id="terr-opt-sec"><option value="120">2 分钟</option><option value="180">3 分钟</option><option value="300">5 分钟</option></select>
+        </label>
+        <label>阵营方式
+          <select id="terr-opt-team"><option value="auto">自动（2–3 混战 / 4+ 红蓝）</option><option value="teams">红蓝团战</option><option value="ffa">自由混战</option></select>
+        </label>
+      </div>
+      <div class="room-buttons hs-ctrl-btns">
+        <button type="button" id="terr-start-btn">开始围地博弈</button>
+        <button type="button" id="terr-stop-btn" hidden>结束本局</button>
       </div>
     </div>
     <ul id="room-players" aria-label="房间里的玩家"></ul>
@@ -255,7 +308,7 @@
     <h2 id="as-title">校园咨询台 · 小新</h2>
     <span id="as-badge" data-mode="local">本地导览</span>
   </div>
-  <p class="as-intro">南门广场西侧 AI 导览小助手，可问新野一高建筑导览、功能玩法或直接让小新带你逛校园。</p>
+  <p class="as-intro">南门广场东侧 AI 导览小助手，可问新野一高建筑导览、功能玩法或直接让小新带你逛校园。</p>
   <div id="as-chips" class="as-chips">
     <button type="button" data-q="介绍一下新野一高">介绍一下新野一高</button>
     <button type="button" data-q="19班在哪？怎么开番茄钟？">19 班与番茄钟</button>
@@ -278,6 +331,17 @@
   <ul id="hs-sum-list" class="hs-sum-list"></ul>
   <div class="room-buttons"><button type="button" id="hs-sum-again">再来一局</button><form method="dialog"><button type="submit">返回大厅</button></form></div>
 </dialog>
+<dialog id="terr-summary" aria-labelledby="terr-sum-winner">
+  <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>
+  <h2 id="terr-sum-winner">本局结束</h2>
+  <p id="terr-sum-reason" class="hs-sum-reason"></p>
+  <p id="terr-sum-mvp" class="hs-sum-mvp"></p>
+  <div class="terr-sum-grid">
+    <canvas id="terr-sum-canvas" width="200" height="320" aria-label="终局棋盘快照"></canvas>
+    <ul id="terr-sum-list" class="hs-sum-list"></ul>
+  </div>
+  <div class="room-buttons"><button type="button" id="terr-sum-again">再来一局</button><form method="dialog"><button type="submit">返回大厅</button></form></div>
+</dialog>
 <dialog id="manual">
   <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>
   <h2>操作指南与快捷键</h2>
@@ -286,9 +350,9 @@
       <h3>移动与场景交互</h3>
       <dl class="keys">
         <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>步行移动 / 航拍平移（含方向键）</dd></div>
-        <div><dt><kbd>Shift</kbd></dt><dd>步行快走 / 飞行下降 / 航拍按住平移</dd></div>
+        <div><dt><kbd>Shift</kbd></dt><dd>步行快走 / 对局中消耗体力冲刺 / 飞行下降</dd></div>
         <div><dt><kbd>Space</kbd></dt><dd>航拍↔步行 / 跳跃 / 室外双击起飞降落</dd></div>
-        <div><dt><kbd>V</kbd> / <kbd>F5</kbd></dt><dd>切换第一人称、第三人称背视/正视</dd></div>
+        <div><dt><kbd>V</kbd> / <kbd>F5</kbd></dt><dd>切人称视角（围地博弈中切 50° 战术/第三人称）</dd></div>
         <div><dt><kbd>F</kbd></dt><dd>开门、坐下/起身、小卖部购物、开/拖垃圾桶或开背包</dd></div>
         <div><dt><kbd>I</kbd> / <kbd>1–9</kbd></dt><dd>打开背包 / 切换手持物品栏</dd></div>
         <div><dt><kbd>R</kbd> / 左键</dt><dd>吃喝恢复饱食度 / 长按蓄力投掷垃圾</dd></div>

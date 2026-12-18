@@ -16,14 +16,17 @@ function nametag(scene,name){
   return {tag,dispose(){tag.removeFromParent();mat.dispose();tex.dispose()}};
 }
 
-export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onChatClosed,getSkin,handleLocalChat=()=>false,onTeleportPeer,onStatusChange,onGameState,onGameClue,onGameTagged,onDisconnected,canTeleport,canSeeOnMap,canSeeNametag,getGameMeta}){
+export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onChatClosed,getSkin,handleLocalChat=()=>false,onTeleportPeer,onStatusChange,onGameState,onGameClue,onGameTagged,onTerrBoard,onTerrDelta,onTerrGolden,onTerrEvent,onDisconnected,canTeleport,canSeeOnMap,canSeeNametag,getGameMeta}){
   const dialog=$('#room-dialog'),trigger=$('#room-toggle'),name=$('#room-name'),code=$('#room-code');
   const create=$('#room-create'),join=$('#room-join'),leave=$('#room-leave'),copy=$('#room-copy');
   const controls=$('#room-controls'),active=$('#room-active'),status=$('#room-message'),badge=$('#room-badge'),form=$('#room-form');
   const modeRadios=[...document.querySelectorAll('input[name="room-mode"]')];
   const hsCreateOpts=$('#room-hs-create'),hsCreateSec=$('#hs-create-sec'),hsCreateCaught=$('#hs-create-caught');
+  const terrCreateOpts=$('#room-terr-create'),terrCreateSec=$('#terr-create-sec'),terrCreateTeam=$('#terr-create-team');
   const modeLabel=$('#room-mode-label'),hsPanel=$('#room-hs-panel'),hsStatus=$('#room-hs-status');
   const hsOptSec=$('#hs-opt-sec'),hsOptCaught=$('#hs-opt-caught'),hsStartBtn=$('#hs-start-btn'),hsStopBtn=$('#hs-stop-btn');
+  const terrPanel=$('#room-terr-panel'),terrStatus=$('#room-terr-status');
+  const terrOptSec=$('#terr-opt-sec'),terrOptTeam=$('#terr-opt-team'),terrStartBtn=$('#terr-start-btn'),terrStopBtn=$('#terr-stop-btn');
   const localOnly=!['http:','https:'].includes(location.protocol);
   const invite=new URLSearchParams(location.search).get('room')??'';
   const peers=new Map();
@@ -32,7 +35,11 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
   let chatTimer,chatRecent=false,composing=false;
   const selectedCreateMode=()=>modeRadios.find(r=>r.checked)?.value||'roam';
   for(const radio of modeRadios){
-    radio.addEventListener('change',()=>{hsCreateOpts.hidden=selectedCreateMode()!=='hideseek'});
+    radio.addEventListener('change',()=>{
+      const m=selectedCreateMode();
+      hsCreateOpts.hidden=m!=='hideseek';
+      terrCreateOpts.hidden=m!=='territory';
+    });
   }
   function updateFeed(){feed.hidden=!room||(!chat.open&&!chatRecent)||!feed.childElementCount}
   function showLine(name,text){
@@ -99,23 +106,33 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
     if(sendGame({type:'game-start'}))dialog.close();
   });
   hsStopBtn.addEventListener('click',()=>sendGame({type:'game-stop'}));
+  terrOptSec.addEventListener('change',()=>sendGame({type:'game-config',durationSec:Number(terrOptSec.value),teamMode:terrOptTeam.value}));
+  terrOptTeam.addEventListener('change',()=>sendGame({type:'game-config',durationSec:Number(terrOptSec.value),teamMode:terrOptTeam.value}));
+  terrStartBtn.addEventListener('click',()=>{
+    if(peers.size+1<2){notice('至少需要 2 名玩家才能开始操场围地博弈。');return}
+    if(sendGame({type:'game-start'}))dialog.close();
+  });
+  terrStopBtn.addEventListener('click',()=>sendGame({type:'game-stop'}));
   const hugs=createPlayerHug({peers,dirty,say:text=>showLine('',text),
     send:message=>{if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(message))}});
   const update=()=>{
     const connected=!!room,waiting=!!socket&&!connected;
     const meta=getGameMeta?.()||{};
     const isHideSeek=connected&&roomMode==='hideseek';
+    const isTerritory=connected&&roomMode==='territory';
     chatToggle.hidden=!connected||retryCount>0||!!meta.isSpectator;
     controls.hidden=connected;active.hidden=!connected;
     create.disabled=join.disabled=waiting||localOnly;
     name.disabled=code.disabled=waiting||localOnly;
     for(const r of modeRadios)r.disabled=waiting||localOnly;
     hsCreateSec.disabled=hsCreateCaught.disabled=waiting||localOnly;
-    badge.textContent=retryCount?'重连中…':connected?(isHideSeek?'躲猫猫 · ':'联机 · ')+(peers.size+1)+' 人':'联机';
-    modeLabel.textContent=isHideSeek?'房间码 · 校园躲猫猫（深夜手电）':'房间码';
+    terrCreateSec.disabled=terrCreateTeam.disabled=waiting||localOnly;
+    badge.textContent=retryCount?'重连中…':connected?(isHideSeek?'躲猫猫 · ':isTerritory?'围地 · ':'联机 · ')+(peers.size+1)+' 人':'联机';
+    modeLabel.textContent=isHideSeek?'房间码 · 校园躲猫猫（深夜手电）':isTerritory?'房间码 · 操场围地博弈（断链反杀）':'房间码';
     $('#room-current').textContent=room;
     $('#room-count').textContent=retryCount?'正在恢复连接':(peers.size+1)+' / '+maxPeers+' 人';
     hsPanel.hidden=!isHideSeek;
+    terrPanel.hidden=!isTerritory;
     if(isHideSeek){
       const ph=meta.phase||'lobby';
       const activeMatch=ph==='hiding'||ph==='seeking';
@@ -131,13 +148,28 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
       hsStartBtn.textContent=ph==='ended'?'再来一局':'开始躲猫猫';
       hsStopBtn.hidden=!isHost||!activeMatch;
     }
+    if(isTerritory){
+      const ph=meta.phase||'lobby';
+      const activeMatch=ph==='playing';
+      const isHost=!!meta.isHost;
+      terrStatus.textContent=activeMatch?'操场对弈中':ph==='ended'?'本局已结束':(isHost?'你是房主 · 可开局':'等待房主开局');
+      if(meta.options){
+        terrOptSec.value=String(meta.options.durationSec||180);
+        terrOptTeam.value=meta.options.teamMode||'auto';
+      }
+      terrOptSec.disabled=terrOptTeam.disabled=!isHost||activeMatch;
+      terrStartBtn.hidden=!isHost||activeMatch;
+      terrStartBtn.disabled=peers.size+1<2;
+      terrStartBtn.textContent=ph==='ended'?'再来一局':'开始围地博弈';
+      terrStopBtn.hidden=!isHost||!activeMatch;
+    }
     const allowTp=!canTeleport||canTeleport();
     const roleMap=meta.roles||{};
     const roleLabel=r=>r==='seeker'?'巡查员':r==='hider'?'躲藏者':r==='spectator'?'观战':'';
     const playerItems=[];
     const selfItem=document.createElement('li');
     const selfSpan=document.createElement('span');
-    selfSpan.textContent=name.value.trim()+'（你'+(isHideSeek&&meta.isHost?' · 房主':'')+'）';
+    selfSpan.textContent=name.value.trim()+'（你'+((isHideSeek||isTerritory)&&meta.isHost?' · 房主':'')+'）';
     selfItem.append(selfSpan);
     if(isHideSeek&&roleMap[selfId]){
       const rt=document.createElement('em');
@@ -149,7 +181,7 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
     for(const [id,peer] of peers.entries()){
       const item=document.createElement('li');
       const span=document.createElement('span');
-      span.textContent=peer.name+(isHideSeek&&meta.hostId===id?'（房主）':'');
+      span.textContent=peer.name+((isHideSeek||isTerritory)&&meta.hostId===id?'（房主）':'');
       item.append(span);
       const r=roleMap[id];
       if(isHideSeek&&r&&(meta.phase==='ended'||!meta.active||meta.myRole==='spectator'||meta.myRole===r)){
@@ -216,6 +248,8 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
       req.mode=selectedCreateMode();
       if(req.mode==='hideseek'){
         req.options={seekSec:Number(hsCreateSec.value),caughtMode:hsCreateCaught.value};
+      }else if(req.mode==='territory'){
+        req.options={durationSec:Number(terrCreateSec.value),teamMode:terrCreateTeam.value};
       }
     }
     connect(req);
@@ -275,7 +309,7 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
         retryCount=0;lastSent=nextSync=0;lastBody='';
         room=p.code;code.value=room;
         selfId=p.selfId||p.id||'';
-        roomMode=p.mode==='hideseek'?'hideseek':'roam';
+        roomMode=p.mode==='hideseek'?'hideseek':p.mode==='territory'?'territory':'roam';
         p.peers.forEach(remember);sendSkin();
         onGameState?.({selfId,mode:roomMode,hostId:p.hostId,options:p.options,game:p.game});
         if(request.type==='resume'){
@@ -284,6 +318,8 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
           onJoined(p.slot,roomMode);
           if(roomMode==='hideseek'){
             notice('已进入躲猫猫房间 '+room+'，凑齐 2 人后由房主点击「开始躲猫猫」。');
+          }else if(roomMode==='territory'){
+            notice('已进入操场围地博弈房间 '+room+'，凑齐 2 人后由房主点击「开始围地博弈」。');
           }else{
             notice('已进入房间 '+room+'。再点一次「联机」可查看房间码。');
             if(p.features?.includes(hugs.capability))showLine('','靠近同学按 G 可邀请拥抱，对方按 G 才开始。');
@@ -295,11 +331,15 @@ export function createMultiplayer({scene,dirty,prepare,onJoined,canOpenChat,onCh
       else if(p.type==='peer'){remember(p);update()}
       else if(p.type==='pose')sync(p.id,p.state);
       else if(p.type==='game-state'){
-        roomMode=p.mode==='hideseek'?'hideseek':'roam';
+        roomMode=p.mode==='hideseek'?'hideseek':p.mode==='territory'?'territory':'roam';
         onGameState?.({selfId,mode:roomMode,hostId:p.hostId,options:p.options,game:p.game});
         update();
       }else if(p.type==='game-clue'){onGameClue?.(p)}
       else if(p.type==='game-tagged'){onGameTagged?.(p)}
+      else if(p.type==='terr-board'){onTerrBoard?.(p)}
+      else if(p.type==='terr-delta'){onTerrDelta?.(p)}
+      else if(p.type==='terr-golden'){onTerrGolden?.(p)}
+      else if(p.type==='terr-event'){onTerrEvent?.(p)}
       else if(p.type==='skin'){peers.get(p.id)?.actor.setSkin(p.skin);dirty()}
       else if(room&&p.type==='chat'&&typeof p.name==='string')showLine(p.name,p.text);
       else if(room&&p.type==='chat-notice')showLine('',p.text);

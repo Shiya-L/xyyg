@@ -5,6 +5,12 @@ import {dirname, extname, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {WebSocket, WebSocketServer} from 'ws';
 import {HIDE_DEFAULTS, normalizeHideOptions, zoneAt} from './src/hide-seek-zones.js';
+import {
+  TERR_GRID, TERR_DEFAULTS, TERR_FACTIONS, normalizeTerritoryOptions,
+  worldToCell, cellToWorld, cellIndex, indexToColRow, rasterizeStep,
+  spawnAnchors, stampBase, resolveEnclosure, pickGoldenNodes, computeScores,
+  encodeGrid,
+} from './src/territory-rules.js';
 import {buildSystemPrompt, extractGoto, matchLocalFaq} from './src/assistant-knowledge.js';
 
 // Shared public protocol constants. The server owns requests, proximity and consent.
@@ -142,7 +148,9 @@ export function createCampusServer(options={}){
     assistantMaxTokens=assistantDefaults.assistantMaxTokens,
     assistantTimeoutMs=assistantDefaults.assistantTimeoutMs,
     assistantTemperature=assistantDefaults.assistantTemperature,
-    guestbookIntervalMs=10000,hideSec=HIDE_DEFAULTS.hideSec,hugTtlMs=HUG_TTL,hugCooldownMs=2300,
+    guestbookIntervalMs=10000,hideSec=HIDE_DEFAULTS.hideSec,terrRespawnSec=TERR_DEFAULTS.respawnSec,
+    terrGoldenFirstSec=TERR_DEFAULTS.goldenFirstSec,terrGoldenRotateSec=TERR_DEFAULTS.goldenRotateSec,
+    hugTtlMs=HUG_TTL,hugCooldownMs=2300,
     maxClients,maxRooms,maxPeers,resumeMs,heartbeatMs,chatIntervalMs,syncHz}={...readSettings({}),...options};
   const rootDir=toFsPath(root);
   const assetsDir=resolve(rootDir,'assets');
@@ -538,22 +546,59 @@ export function createCampusServer(options={}){
     const senderRole=room.game.roles.get(senderId);
     return !(viewerRole==='seeker'&&senderRole==='hider');
   }
+  function buildTrailSnapshot(g){
+    const out=[];
+    for(const p of g.players.values()){
+      if(p.trail.length)out.push({id:p.id,faction:p.faction,cells:p.trail.slice()});
+    }
+    return out;
+  }
   function gameSnapshot(room){
-    if(room.mode!=='hideseek'||!room.game)return null;
-    const g=room.game,now=Date.now();
-    return {
-      phase:g.phase,
-      round:g.round,
-      remainingMs:(g.phase==='hiding'||g.phase==='seeking')?Math.max(0,g.phaseEndsAt-now):0,
-      hideSec,
-      seekSec:room.options.seekSec,
-      caughtMode:room.options.caughtMode,
-      roles:Object.fromEntries(g.roles),
-      summary:g.summary,
-    };
+    if(room.mode==='hideseek'&&room.game){
+      const g=room.game,now=Date.now();
+      return {
+        phase:g.phase,
+        round:g.round,
+        remainingMs:(g.phase==='hiding'||g.phase==='seeking')?Math.max(0,g.phaseEndsAt-now):0,
+        hideSec,
+        seekSec:room.options.seekSec,
+        caughtMode:room.options.caughtMode,
+        roles:Object.fromEntries(g.roles),
+        summary:g.summary,
+      };
+    }
+    if(room.mode==='territory'&&room.game){
+      const g=room.game,now=Date.now();
+      const players={};
+      for(const [id,st] of g.players.entries()){
+        players[id]={
+          id,name:st.name,faction:st.faction,teamName:st.teamName,
+          cuts:st.cuts,deaths:st.deaths,bestCapture:st.bestCapture,
+          totalCaptured:st.totalCaptured,islandsCaptured:st.islandsCaptured,
+          respawnMs:st.respawnUntil>now?st.respawnUntil-now:0,
+          spawn:st.spawn,
+        };
+      }
+      return {
+        phase:g.phase,
+        round:g.round,
+        remainingMs:g.phase==='playing'?Math.max(0,g.phaseEndsAt-now):0,
+        durationSec:room.options.durationSec,
+        teamMode:room.options.teamMode,
+        isTeams:g.isTeams,
+        factions:g.factionIds,
+        players,
+        goldenNodes:g.goldenNodes,
+        scores:g.scores,
+        board:g.phase==='playing'||g.phase==='ended'?encodeGrid(g.ownerGrid):'',
+        trails:g.phase==='playing'?buildTrailSnapshot(g):[],
+        summary:g.summary,
+      };
+    }
+    return null;
   }
   function broadcastGameState(room){
-    if(room.mode!=='hideseek')return;
+    if(room.mode!=='hideseek'&&room.mode!=='territory')return;
     fan(room,{type:'game-state',mode:room.mode,hostId:room.hostId,options:room.options,game:gameSnapshot(room)});
   }
   function ensureHost(room){
@@ -730,6 +775,283 @@ export function createCampusServer(options={}){
     const seekerNames=online.filter(p=>chosenSeekers.has(p.id)).map(p=>p.name).join('、');
     fan(room,{type:'chat-notice',text:`第 ${g.round} 局躲猫猫开始！本局巡查员：${seekerNames}，躲藏者有 ${Math.round(hideSec)} 秒躲藏！`});
   }
+  function findHomeRespawn(g,st){
+    const {cols,rows}=TERR_GRID;
+    let bestIdx=-1,bestDist=Infinity;
+    for(let i=0;i<g.ownerGrid.length;i++){
+      if(g.ownerGrid[i]!==st.faction)continue;
+      const [c,r]=indexToColRow(i);
+      const d=Math.hypot(c-st.baseCol,r-st.baseRow);
+      if(d<bestDist){bestDist=d;bestIdx=i}
+    }
+    let boardDirty=false;
+    if(bestIdx<0){
+      // Faction wiped out: stamp a safe 3x3 enclave away from enemy players
+      let pickC=st.baseCol,pickR=st.baseRow,farScore=-1;
+      const candidates=[[6,8],[33,8],[6,55],[33,55],[20,8],[20,55],[6,32],[33,32]];
+      for(const [cc,rr] of candidates){
+        let minEnemy=Infinity;
+        for(const other of g.players.values()){
+          if(other.faction===st.faction||other.respawnUntil>Date.now())continue;
+          const d=Math.hypot(cc-other.lastCol,rr-other.lastRow);
+          if(d<minEnemy)minEnemy=d;
+        }
+        if(minEnemy>farScore){farScore=minEnemy;pickC=cc;pickR=rr}
+      }
+      stampBase(g.ownerGrid,pickC,pickR,TERR_DEFAULTS.fallbackHalf,st.faction);
+      bestIdx=cellIndex(pickC,pickR);
+      boardDirty=true;
+    }
+    const [rc,rr]=indexToColRow(bestIdx);
+    const pt=cellToWorld(rc,rr);
+    const yaw=Math.atan2(pt.x-TERR_GRID.cx,pt.z-TERR_GRID.cz);
+    return {col:rc,row:rr,pos:{x:pt.x,z:pt.z,yaw},boardDirty};
+  }
+  function clearPlayerTrail(g,st){
+    if(!st.trail.length)return [];
+    const cleared=st.trail.slice();
+    for(const idx of cleared){
+      if(g.trailGrid[idx]===st.pIndex)g.trailGrid[idx]=0;
+    }
+    st.trail.length=0;
+    st.trailSet.clear();
+    return cleared;
+  }
+  function endTerritory(room,winnerFaction=0,reason='时间到！按总积分决出胜负。'){
+    const g=room.game;if(!g||g.phase!=='playing')return;
+    stopGameTimer(room);
+    const now=Date.now();
+    const durationSec=Math.max(1,Math.round((now-g.startedAt)/1000));
+    g.scores=computeScores(g.ownerGrid,g.goldenNodes,g.factionIds);
+    const top=g.scores[0]||null;
+    const winId=winnerFaction||(top?.faction||0);
+    const playersSummary=[];
+    let mvpCapture=null,mvpCutter=null;
+    for(const st of g.players.values()){
+      const fScore=g.scores.find(s=>s.faction===st.faction);
+      const entry={
+        id:st.id,name:st.name,faction:st.faction,teamName:st.teamName,
+        cuts:st.cuts,deaths:st.deaths,bestCapture:st.bestCapture,
+        totalCaptured:st.totalCaptured,islandsCaptured:st.islandsCaptured,
+        factionTiles:fScore?.tiles||0,factionGolden:fScore?.golden||0,
+        factionScore:fScore?.score||0,factionPct:fScore?.pct||0,
+      };
+      playersSummary.push(entry);
+      if(st.bestCapture>0&&(!mvpCapture||st.bestCapture>mvpCapture.bestCapture)){
+        mvpCapture={name:st.name,bestCapture:st.bestCapture,islands:st.islandsCaptured};
+      }
+      if(st.cuts>0&&(!mvpCutter||st.cuts>mvpCutter.cuts)){
+        mvpCutter={name:st.name,cuts:st.cuts};
+      }
+    }
+    playersSummary.sort((a,b)=>b.factionScore-a.factionScore||b.totalCaptured-a.totalCaptured||b.cuts-a.cuts);
+    const winLabel=g.isTeams
+      ?(TERR_FACTIONS[winId]?.name||'平局')
+      :(playersSummary.find(p=>p.faction===winId)?.name||TERR_FACTIONS[winId]?.name||'平局');
+    g.phase='ended';
+    g.phaseEndsAt=0;
+    g.summary={
+      winnerFaction:winId,winnerLabel:winLabel,reason,durationSec,
+      isTeams:g.isTeams,scores:g.scores,players:playersSummary,
+      mvpCapture,mvpCutter,board:encodeGrid(g.ownerGrid),goldenNodes:g.goldenNodes.slice(),
+    };
+    broadcastGameState(room);
+    fan(room,{type:'chat-notice',text:`操场围地博弈结束！胜者：${winLabel} —— ${reason}`});
+  }
+  function checkTerritoryIntegrity(room){
+    const g=room.game;
+    if(!g||g.phase!=='playing')return;
+    const online=onlinePlayersOf(room);
+    const activeFactions=new Set();
+    for(const p of online){
+      const st=g.players.get(p.id);
+      if(st)activeFactions.add(st.faction);
+    }
+    if(activeFactions.size<2){
+      const sole=[...activeFactions][0]||0;
+      endTerritory(room,sole,'其他阵营已离场，本局提前结束！');
+    }
+  }
+  function handleTerritoryStep(room,me,state,now){
+    const g=room.game;if(!g||g.phase!=='playing')return;
+    const st=g.players.get(me.id);if(!st)return;
+    if(st.respawnUntil>now)return;
+    const cell=worldToCell(state[0],state[2]);
+    if(!st.initialized){
+      st.lastCol=cell.col;st.lastRow=cell.row;st.initialized=true;
+      return;
+    }
+    if(cell.col===st.lastCol&&cell.row===st.lastRow)return;
+    const steps=rasterizeStep(st.lastCol,st.lastRow,cell.col,cell.row);
+    st.lastCol=cell.col;st.lastRow=cell.row;
+    let boardDirty=false;
+    for(const [sc,sr] of steps){
+      if(st.respawnUntil>now)break;
+      const idx=cellIndex(sc,sr);
+      // 1. Check trail collision (cut enemy or self-cut)
+      const hitPIndex=g.trailGrid[idx];
+      if(hitPIndex){
+        const victim=g.byIndex.get(hitPIndex);
+        if(victim&&victim.id===st.id){
+          // Allow 1-cell neck tolerance against WASD micro-jitter; real loop crossing self-cuts
+          const len=st.trail.length;
+          const isNeck=len>0&&(idx===st.trail[len-1]||(len>1&&idx===st.trail[len-2]));
+          if(!isNeck){
+            const cleared=clearPlayerTrail(g,st);
+            const home=findHomeRespawn(g,st);
+            if(home.boardDirty)boardDirty=true;
+            st.deaths++;
+            st.respawnUntil=now+terrRespawnSec*1000;
+            st.respawnCol=home.col;st.respawnRow=home.row;st.respawnPos=home.pos;
+            fan(room,{type:'terr-event',kind:'cut',selfCut:true,byId:st.id,byName:st.name,
+              victimId:st.id,victimName:st.name,faction:st.faction,cleared,
+              respawnMs:terrRespawnSec*1000,respawnPos:home.pos});
+            break;
+          }
+        }else if(victim&&victim.faction!==st.faction){
+          const cleared=clearPlayerTrail(g,victim);
+          const home=findHomeRespawn(g,victim);
+          if(home.boardDirty)boardDirty=true;
+          st.cuts++;
+          victim.deaths++;
+          victim.respawnUntil=now+terrRespawnSec*1000;
+          victim.respawnCol=home.col;victim.respawnRow=home.row;victim.respawnPos=home.pos;
+          fan(room,{type:'terr-event',kind:'cut',selfCut:false,byId:st.id,byName:st.name,
+            victimId:victim.id,victimName:victim.name,faction:st.faction,victimFaction:victim.faction,
+            cleared,respawnMs:terrRespawnSec*1000,respawnPos:home.pos,boostMs:TERR_DEFAULTS.cutBoostMs});
+          fan(room,{type:'chat-notice',text:`⚡ ${st.name} 切断了 ${victim.name} 的长线！`});
+        }
+      }
+      // 2. Own territory -> close loop (Go-style flood-fill + island capture!)
+      if(g.ownerGrid[idx]===st.faction){
+        if(st.trail.length>0){
+          const trailSnapshot=st.trail.slice();
+          clearPlayerTrail(g,st);
+          const res=resolveEnclosure(g.ownerGrid,st.faction,trailSnapshot);
+          st.totalCaptured+=res.gained;
+          if(res.gained>st.bestCapture)st.bestCapture=res.gained;
+          st.islandsCaptured+=res.islandsCaptured;
+          g.scores=computeScores(g.ownerGrid,g.goldenNodes,g.factionIds);
+          const pt=cellToWorld(sc,sr);
+          fan(room,{
+            type:'terr-board',
+            board:encodeGrid(g.ownerGrid),
+            trails:buildTrailSnapshot(g),
+            goldenNodes:g.goldenNodes,
+            scores:g.scores,
+            event:{kind:'capture',byId:st.id,byName:st.name,faction:st.faction,
+              gained:res.gained,islands:res.islandsCaptured,x:pt.x,z:pt.z},
+          });
+          boardDirty=false;
+          const winner=g.scores.find(s=>s.pct>=TERR_DEFAULTS.winPct);
+          if(winner){
+            endTerritory(room,winner.faction,`领地占比突破 ${TERR_DEFAULTS.winPct}%，大胜终结！`);
+            return;
+          }
+        }
+      }else{
+        // 3. Outside own territory -> extend trail
+        if(!st.trailSet.has(idx)){
+          st.trail.push(idx);
+          st.trailSet.add(idx);
+          g.trailGrid[idx]=st.pIndex;
+          g.pendingTrails.push(idx,st.faction);
+        }
+      }
+    }
+    if(boardDirty){
+      g.scores=computeScores(g.ownerGrid,g.goldenNodes,g.factionIds);
+      fan(room,{type:'terr-board',board:encodeGrid(g.ownerGrid),trails:buildTrailSnapshot(g),
+        goldenNodes:g.goldenNodes,scores:g.scores});
+    }
+  }
+  function tickTerritory(room){
+    const g=room.game;if(!g||g.phase!=='playing')return;
+    const now=Date.now();
+    if(now>=g.phaseEndsAt){
+      endTerritory(room,0,'时间到！按总积分决出胜负。');
+      return;
+    }
+    if(g.pendingTrails.length){
+      fan(room,{type:'terr-delta',add:g.pendingTrails.splice(0)});
+    }
+    for(const st of g.players.values()){
+      if(st.respawnUntil>0&&now>=st.respawnUntil){
+        st.respawnUntil=0;
+        st.lastCol=st.respawnCol;st.lastRow=st.respawnRow;st.initialized=true;
+        fan(room,{type:'terr-event',kind:'respawn',playerId:st.id,pos:st.respawnPos});
+      }
+    }
+    if(now>=g.nextGoldenAt){
+      const avoid=new Set();
+      for(const st of g.players.values())for(const idx of st.trail)avoid.add(idx);
+      g.goldenNodes=pickGoldenNodes(Math.random,avoid);
+      g.nextGoldenAt=now+terrGoldenRotateSec*1000;
+      g.scores=computeScores(g.ownerGrid,g.goldenNodes,g.factionIds);
+      fan(room,{type:'terr-golden',goldenNodes:g.goldenNodes,scores:g.scores});
+    }
+  }
+  function startTerritory(room,requester){
+    if(room.mode!=='territory'||!room.game)return fail(requester.socket,'当前房间不是操场围地博弈模式。');
+    if(room.hostId!==requester.id)return fail(requester.socket,'只有房主可以开始游戏。');
+    if(room.game.phase==='playing')return;
+    const online=onlinePlayersOf(room);
+    if(online.length<2){
+      send(requester.socket,{type:'chat-notice',text:'至少需要 2 名玩家才能开始操场围地博弈。'});
+      return;
+    }
+    stopGameTimer(room);
+    const g=room.game;
+    const modePref=room.options.teamMode;
+    const isTeams=modePref==='teams'||(modePref==='auto'&&online.length>=4);
+    const factionCount=isTeams?2:online.length;
+    const anchors=spawnAnchors(factionCount,isTeams);
+    g.round++;
+    g.phase='playing';
+    g.isTeams=isTeams;
+    g.ownerGrid=new Uint8Array(TERR_GRID.total);
+    g.trailGrid=new Uint8Array(TERR_GRID.total);
+    g.factionIds=Array.from({length:factionCount},(_,i)=>i+1);
+    g.players=new Map();
+    g.byIndex=new Map();
+    g.pendingTrails=[];
+    g.goldenNodes=[];
+    g.summary=null;
+    const now=Date.now();
+    g.startedAt=now;
+    g.phaseEndsAt=now+room.options.durationSec*1000;
+    g.nextGoldenAt=now+terrGoldenFirstSec*1000;
+
+    for(let f=1;f<=factionCount;f++){
+      const [ac,ar]=anchors[f-1];
+      stampBase(g.ownerGrid,ac,ar,TERR_DEFAULTS.baseHalf,f);
+    }
+    online.forEach((p,idx)=>{
+      const faction=isTeams?(idx%2)+1:idx+1;
+      const [ac,ar]=anchors[faction-1];
+      const offset=isTeams?((Math.floor(idx/2)%3)-1):0;
+      const sc=Math.max(1,Math.min(TERR_GRID.cols-2,ac+offset));
+      const sr=ar;
+      const pt=cellToWorld(sc,sr);
+      const yaw=Math.atan2(pt.x-TERR_GRID.cx,pt.z-TERR_GRID.cz);
+      const st={
+        id:p.id,name:p.name,pIndex:idx+1,faction,
+        teamName:isTeams?(TERR_FACTIONS[faction]?.name||`队伍${faction}`):p.name,
+        baseCol:ac,baseRow:ar,lastCol:sc,lastRow:sr,initialized:true,
+        spawn:{x:pt.x,z:pt.z,yaw},
+        trail:[],trailSet:new Set(),
+        respawnUntil:0,respawnCol:ac,respawnRow:ar,respawnPos:{x:pt.x,z:pt.z,yaw},
+        cuts:0,deaths:0,bestCapture:0,totalCaptured:0,islandsCaptured:0,
+      };
+      g.players.set(p.id,st);
+      g.byIndex.set(st.pIndex,st);
+    });
+    g.scores=computeScores(g.ownerGrid,g.goldenNodes,g.factionIds);
+    g.timer=setInterval(()=>tickTerritory(room),120);
+    g.timer.unref();
+    broadcastGameState(room);
+    fan(room,{type:'chat-notice',text:`第 ${g.round} 局操场围地博弈开始（${isTeams?'红蓝团战':'自由混战'} · ${Math.round(room.options.durationSec/60)} 分钟）！拉线闭环围吃领地，踩断敌线反杀！`});
+  }
   const pendingHugs=new Map();
   const hugNote=(p,why)=>{if(p?.socket)send(p.socket,{type:'hug-note',why})};
   function endHug(invite,reason){
@@ -746,6 +1068,7 @@ export function createCampusServer(options={}){
     if(!me.hug)return;
     const room=rooms.get(me.room);if(!room)return;
     if(room.mode==='hideseek'&&(room.game?.phase==='hiding'||room.game?.phase==='seeking')){hugNote(me,'unavailable');return}
+    if(room.mode==='territory'&&room.game?.phase==='playing'){hugNote(me,'unavailable');return}
     const prior=pendingHugs.get(me.id);
     if(msg.type==='hug-request'){
       if(now-me.lastHug<hugCooldownMs){hugNote(me,'wait');return}
@@ -779,6 +1102,14 @@ export function createCampusServer(options={}){
     if(room.mode==='hideseek'){
       if(hostChanged)broadcastGameState(room);
       checkHideSeekIntegrity(room);
+    }else if(room.mode==='territory'){
+      const st=room.game?.players?.get(me.id);
+      if(st&&room.game.phase==='playing'){
+        const cleared=clearPlayerTrail(room.game,st);
+        if(cleared.length)fan(room,{type:'terr-event',kind:'clear',playerId:me.id,cleared});
+      }
+      if(hostChanged)broadcastGameState(room);
+      checkTerritoryIntegrity(room);
     }
     function release(){
       room.players.delete(me.token);
@@ -796,13 +1127,18 @@ export function createCampusServer(options={}){
     do{
       code=Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('');
     }while(rooms.has(code));
-    const roomMode=mode==='hideseek'?'hideseek':'roam';
+    const roomMode=mode==='hideseek'?'hideseek':mode==='territory'?'territory':'roam';
     const room={
       code,players:new Map(),mode:roomMode,hostId:null,
-      options:roomMode==='hideseek'?normalizeHideOptions(rawOptions):null,
+      options:roomMode==='hideseek'?normalizeHideOptions(rawOptions):roomMode==='territory'?normalizeTerritoryOptions(rawOptions):null,
       game:roomMode==='hideseek'?{
         phase:'lobby',round:0,startedAt:0,phaseEndsAt:0,lastClueAt:0,
         roles:new Map(),lastSeekers:new Set(),stats:new Map(),summary:null,timer:null,
+      }:roomMode==='territory'?{
+        phase:'lobby',round:0,startedAt:0,phaseEndsAt:0,nextGoldenAt:0,isTeams:false,
+        ownerGrid:new Uint8Array(TERR_GRID.total),trailGrid:new Uint8Array(TERR_GRID.total),
+        factionIds:[],players:new Map(),byIndex:new Map(),pendingTrails:[],
+        goldenNodes:[],scores:[],summary:null,timer:null,
       }:null,
     };
     rooms.set(code,room);return room;
@@ -864,7 +1200,7 @@ export function createCampusServer(options={}){
       if(other===player||!other.socket)continue;
       send(other.socket,{type:'peer',id:player.id,name:player.name,state:canSeePose(room,other.id,player.id)?player.state:null,skin:player.skin,hug:player.hug});
     }
-    if(room.mode==='hideseek'&&(hostAssigned||(room.game&&(room.game.phase==='hiding'||room.game.phase==='seeking')))){
+    if((room.mode==='hideseek'||room.mode==='territory')&&(hostAssigned||(room.game&&(room.game.phase==='hiding'||room.game.phase==='seeking'||room.game.phase==='playing')))){
       broadcastGameState(room);
     }
   }
@@ -927,6 +1263,9 @@ export function createCampusServer(options={}){
             }
           }
         }
+        if(room.mode==='territory'&&room.game?.phase==='playing'){
+          handleTerritoryStep(room,me,state,now);
+        }
         if(room.mode==='hideseek'&&room.game?.phase==='hiding'&&room.game.roles.get(me.id)==='hider'){
           const raw=JSON.stringify({type:'pose',id:me.id,state});
           for(const other of room.players.values()){
@@ -937,20 +1276,36 @@ export function createCampusServer(options={}){
         }
       }else if(message.type==='game-config'&&socket.player){
         const me=socket.player,room=rooms.get(me.room);
-        if(!room||room.mode!=='hideseek'||room.hostId!==me.id)return;
-        if(room.game.phase==='hiding'||room.game.phase==='seeking')return;
-        room.options=normalizeHideOptions(message.options||message);
-        broadcastGameState(room);
+        if(!room||room.hostId!==me.id)return;
+        if(room.mode==='hideseek'){
+          if(room.game.phase==='hiding'||room.game.phase==='seeking')return;
+          room.options=normalizeHideOptions(message.options||message);
+          broadcastGameState(room);
+        }else if(room.mode==='territory'){
+          if(room.game.phase==='playing')return;
+          room.options=normalizeTerritoryOptions(message.options||message);
+          broadcastGameState(room);
+        }
       }else if(message.type==='game-start'&&socket.player){
         const me=socket.player,room=rooms.get(me.room);
-        if(room)startHideSeek(room,me);
+        if(room?.mode==='hideseek')startHideSeek(room,me);
+        else if(room?.mode==='territory')startTerritory(room,me);
       }else if(message.type==='game-stop'&&socket.player){
         const me=socket.player,room=rooms.get(me.room);
-        if(!room||room.mode!=='hideseek'||room.hostId!==me.id)return;
-        stopGameTimer(room);
-        room.game.phase='lobby';room.game.phaseEndsAt=0;room.game.roles.clear();room.game.summary=null;
-        broadcastGameState(room);
-        fan(room,{type:'chat-notice',text:'房主已结束躲猫猫，返回房间大厅。'});
+        if(!room||room.hostId!==me.id)return;
+        if(room.mode==='hideseek'){
+          stopGameTimer(room);
+          room.game.phase='lobby';room.game.phaseEndsAt=0;room.game.roles.clear();room.game.summary=null;
+          broadcastGameState(room);
+          fan(room,{type:'chat-notice',text:'房主已结束躲猫猫，返回房间大厅。'});
+        }else if(room.mode==='territory'){
+          stopGameTimer(room);
+          room.game.phase='lobby';room.game.phaseEndsAt=0;room.game.players.clear();room.game.byIndex.clear();
+          room.game.pendingTrails.length=0;room.game.goldenNodes=[];room.game.scores=[];room.game.summary=null;
+          room.game.ownerGrid.fill(0);room.game.trailGrid.fill(0);
+          broadcastGameState(room);
+          fan(room,{type:'chat-notice',text:'房主已结束操场围地博弈，返回房间大厅。'});
+        }
       }else if(message.type==='game-tag'&&socket.player){
         const me=socket.player,room=rooms.get(me.room);
         if(!room||room.mode!=='hideseek'||room.game?.phase!=='seeking')return;

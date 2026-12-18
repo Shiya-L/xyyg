@@ -96,7 +96,7 @@ export function createLedDisplay(){
         c.fillStyle='#ffd27d';
         c.font='bold 22px "Microsoft YaHei",system-ui,sans-serif';
         c.textAlign='right';
-        const tag=rm.mode==='hideseek'?'躲猫猫 ':'';
+        const tag=rm.mode==='hideseek'?'躲猫猫 ':rm.mode==='territory'?'围地 ':'';
         c.fillText(`${tag}${rm.players}/${rm.maxPeers}人`,rx+274,ry+43);
       });
     }else{

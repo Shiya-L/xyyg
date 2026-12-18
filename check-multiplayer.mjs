@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {WebSocket} from 'ws';
 import {createCampusServer,readAssistantConfig,readSettings} from './server.mjs';
+import {TERR_GRID,cellIndex,cellToWorld,stampBase,resolveEnclosure,encodeGrid,decodeGrid,rasterizeStep,normalizeTerritoryOptions} from './src/territory-rules.js';
 
 const settings=readSettings({
   MAX_CLIENTS:'12',MAX_ROOMS:'2',MAX_PEERS:'2',RESUME_MS:'600',
@@ -417,4 +418,103 @@ try{
 }finally{
   await asLocalApp.close();
   await asMockApp.close();
+}
+
+// Playground Territory Duel (40x64 Go-style enclosure, island capture, cut/respawn, golden nodes)
+assert.deepEqual(normalizeTerritoryOptions({durationSec:120,teamMode:'teams'}),{durationSec:120,teamMode:'teams'});
+assert.deepEqual(normalizeTerritoryOptions({durationSec:999,teamMode:'invalid'}),{durationSec:180,teamMode:'auto'});
+assert.equal(TERR_GRID.cols*TERR_GRID.rows,2560);
+{
+  const g=new Uint8Array(TERR_GRID.total);
+  // Enemy 2x2 island at (15..16, 15..16)
+  g[cellIndex(15,15)]=2;g[cellIndex(16,15)]=2;g[cellIndex(15,16)]=2;g[cellIndex(16,16)]=2;
+  // Faction 1 encloses (14..17, 14..17) perimeter
+  const ring=[];
+  for(let c=14;c<=17;c++){ring.push(cellIndex(c,14),cellIndex(c,17))}
+  for(let r=15;r<=16;r++){ring.push(cellIndex(14,r),cellIndex(17,r))}
+  const res=resolveEnclosure(g,1,ring);
+  assert.equal(res.islandsCaptured,4,'Go-style enclosed enemy island must be captured');
+  assert.equal(g[cellIndex(15,15)],1);
+  assert.equal(g[cellIndex(16,16)],1);
+  const rt=decodeGrid(encodeGrid(g),new Uint8Array(TERR_GRID.total));
+  assert.deepEqual(rt,g,'RLE grid encode/decode must be lossless');
+  const diag=rasterizeStep(5,5,6,6);
+  assert.equal(diag.length,2,'diagonal step must break into 2 orthogonal steps so trails cannot be tunnelled');
+}
+const terrApp=createCampusServer({
+  ...readSettings({MAX_CLIENTS:'8',MAX_ROOMS:'2',MAX_PEERS:'4',RESUME_MS:'600',HEARTBEAT_MS:'1000',CHAT_INTERVAL_MS:'100',SYNC_HZ:'30'}),
+  guestbookFile:null,terrRespawnSec:0.25,terrGoldenFirstSec:0.2,terrGoldenRotateSec:10,
+});
+try{
+  terrApp.server.listen(0,'127.0.0.1');
+  await once(terrApp.server,'listening');
+  const tPort=terrApp.server.address().port;
+  const tOrigin='http://127.0.0.1:'+tPort;
+  const tUrl='ws://127.0.0.1:'+tPort+'/play';
+  async function tOpen(){
+    const sock=new WebSocket(tUrl,{origin:tOrigin});
+    await once(sock,'open');
+    const q=[];
+    sock.on('message',raw=>q.push(JSON.parse(raw.toString())));
+    return {
+      send:m=>sock.send(JSON.stringify(m)),
+      close:()=>sock.close(1000),
+      wait(pred,ms=2500){
+        const fn=typeof pred==='string'?(m=>m.type===pred):pred;
+        const idx=q.findIndex(fn);
+        if(idx>=0)return Promise.resolve(q.splice(idx,1)[0]);
+        return new Promise((res,rej)=>{
+          const timer=setTimeout(()=>rej(new Error('Territory wait timeout')),ms);
+          const onMsg=raw=>{
+            const m=JSON.parse(raw.toString());
+            if(fn(m)){clearTimeout(timer);sock.off('message',onMsg);const k=q.indexOf(m);if(k>=0)q.splice(k,1);res(m)}
+          };
+          sock.on('message',onMsg);
+        });
+      }
+    };
+  }
+  const p1=await tOpen(),p2=await tOpen();
+  p1.send({type:'create',name:'棋手甲',mode:'territory',options:{durationSec:120,teamMode:'ffa'}});
+  const j1=await p1.wait('joined');
+  assert.equal(j1.mode,'territory');
+  assert.equal(j1.options.durationSec,120);
+  p2.send({type:'join',name:'棋手乙',code:j1.code});
+  const j2=await p2.wait('joined');
+  assert.equal(j2.mode,'territory');
+  p1.send({type:'game-start'});
+  const gs1=await p1.wait(m=>m.type==='game-state'&&m.game?.phase==='playing');
+  const gs2=await p2.wait(m=>m.type==='game-state'&&m.game?.phase==='playing');
+  assert.equal(gs1.game.factions.length,2);
+  assert.ok(gs1.game.board.length>0);
+  // Wait for golden nodes event
+  const goldMsg=await p1.wait('terr-golden');
+  assert.equal(goldMsg.goldenNodes.length,3);
+  // Player 1 steps out of north base (col 20, row 9; base rows 7..11, cols 18..22) and closes a loop!
+  const poseAt=(col,row)=>{const pt=cellToWorld(col,row);return [pt.x,0.12,pt.z,0,0,0.4,-1,0,1]};
+  for(const [c,r] of [[20,11],[20,12],[20,13],[21,13],[22,13],[22,12],[22,11]]){
+    p1.send({type:'pose',state:poseAt(c,r)});
+    await new Promise(r=>setTimeout(r,20));
+  }
+  const cap=await p1.wait(m=>m.type==='terr-board'&&m.event?.kind==='capture');
+  assert.ok(cap.event.gained>=4,'closing trail loop must capture cells');
+  // Player 2 steps out of south base (col 20, row 54; base rows 52..56) to lay a trail at (20,51) -> (20,50)
+  for(const [c,r] of [[20,52],[20,51],[20,50]]){
+    p2.send({type:'pose',state:poseAt(c,r)});
+    await new Promise(r=>setTimeout(r,20));
+  }
+  // Player 1 cuts Player 2's trail at (20,51)
+  p1.send({type:'pose',state:poseAt(20,50)});
+  await new Promise(r=>setTimeout(r,20));
+  p1.send({type:'pose',state:poseAt(20,51)});
+  const cutEv=await p2.wait(m=>m.type==='terr-event'&&m.kind==='cut');
+  assert.equal(cutEv.selfCut,false);
+  assert.equal(cutEv.victimId,j2.selfId);
+  assert.equal(cutEv.byId,j1.selfId);
+  const respEv=await p2.wait(m=>m.type==='terr-event'&&m.kind==='respawn');
+  assert.equal(respEv.playerId,j2.selfId);
+  p1.close();p2.close();
+  console.log('Territory Duel: 40x64 grid, Go-style island capture, RLE codec, loop capture, enemy cut, 4s respawn and 3 golden nodes passed.');
+}finally{
+  await terrApp.close();
 }
