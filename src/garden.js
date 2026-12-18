@@ -177,6 +177,24 @@ export function createGarden(scene) {
   }
   batch('hedge', foliage(16, [[0,0],[.02,.43],[.19,.49],[.84,.49],[.96,.43],[1,0]], .065, 8, true), green);
   const card=new THREE.PlaneGeometry();
+  // Folded elliptical wax-leaf, subtle raised midrib and shaded underside.
+  // Instance color varies the foliage without texture-card patterns.
+  const hedgeLeaf=new THREE.BufferGeometry();
+  hedgeLeaf.setAttribute('position',new THREE.Float32BufferAttribute([
+    0,-.5,-.044,  -.35,-.32,-.025,  -.51,-.035,-.068,  -.34,.29,-.046,
+    0,.50,-.062,   .34,.28,-.055,    .49,-.05,-.074,   .34,-.34,-.037,
+    0,-.071,.072, 0,.255,.038
+  ],3));
+  hedgeLeaf.setIndex([0,8,1, 1,8,2, 2,8,3, 3,8,9, 3,9,4, 4,9,5,
+    5,9,8, 5,8,6, 6,8,7, 7,8,0]);
+  const hedgeTone=[];
+  for(const t of [.76,.81,.89,.97,.98,1.02,.92,.81,1.12,1.12])
+    hedgeTone.push(t,t,.93*t);
+  hedgeLeaf.setAttribute('color',new THREE.Float32BufferAttribute(hedgeTone,3));
+  hedgeLeaf.computeVertexNormals();
+  batch('hedge-leaf',hedgeLeaf,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}));
+  batch('hedge-wood',new THREE.CylinderGeometry(.29,.5,1,5,1));
+
   for(const kind of ['broad','pine','willow'])batch('leaf-'+kind,card,
     new THREE.MeshLambertMaterial({map:sprayMap(kind),alphaTest:.27,side:THREE.DoubleSide}));
   const bark=new THREE.MeshLambertMaterial({map:canvasMap(192,384,(c,w,h)=>{
@@ -328,19 +346,142 @@ export function createGarden(scene) {
     }
   }
 
-  function hedge(x, z, w, d, h = 1, tint=0x67923f) {
+  function hedge(x, z, w, d, h = 1, tint=0x67923f, roadFace=0) {
     const r = randomAt(x, z), nx = Math.ceil(w / 3.5), nz = Math.ceil(d / 3.5);
     for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) {
       const p = vec(x - w / 2 + (a + .5) * w / nx, h / 2, z - d / 2 + (b + .5) * d / nz);
       const size = vec(w / nx * 1.04, h * (.97 + .06 * r()), d / nz * 1.04);
+      // Bring the clipped face to the bed edge without allowing the
+      // normal crown overlap to grow through the notice-board posts.
+      if(roadFace)size.x=.986*w/nx;
       place('hedge', p, size, new THREE.Color(tint).multiplyScalar(.89 + .19 * r()));
-      if(tint!==0x67923f){
+      if(roadFace){
+        // Leaf sprays face the pavement. Bound both their centre and
+        // their turn so even their outside corners stay inside the bed.
+        for(const side of [roadFace,-roadFace])for(let i=0;i<10;i++)for(const row of [.28,.56,.86]){
+          const z0=p.z+size.z*((i+.4+.2*r())/10-.5);
+          const x0=x+side*(w/2-.045-.025*r());
+          place('leaf-broad',vec(x0,(row+.06*r())*h,z0),vec(.46+r()*.09,.49*h,1),
+            new THREE.Color(tint).multiplyScalar(1.12+r()*.75),side*Math.PI/2+(r()-.5)*.3);
+        }
+        // Break the silhouette at the clipped ends and continue the leaf
+        // grain over the crown. Keep cards inside the lane-facing plane.
+        const spray=(xx,yy,zz,span,ht,rot)=>place('leaf-broad',vec(xx,yy,zz),
+          vec(span,ht,1),new THREE.Color(tint).multiplyScalar(1.21+r()*.69),rot);
+        const n=Math.ceil(w/.28);
+        if(b===nz-1)for(let i=0;i<n;i++)for(const row of [.31,.59,.86]){
+          const xx=x+(w-.56)*(i/(n-1)-.5);
+          spray(xx,h*(row+.05*r()),z+d/2+.014+.036*r(),.53,h*.48,(r()-.5)*.34);
+        }
+        const top=new THREE.Quaternion();
+        for(let i=0;i<6;i++)for(let j=0;j<7;j++){
+          const xx=x+(w-.74)*((i+.5*r())/5.5-.5);
+          const zz=p.z+size.z*((j+r())/7-.5);
+          top.setFromEuler(new THREE.Euler(-1.38+r()*.32,0,r()*TAU));
+          spray(xx,h*(.963+.066*r()),zz,.47,.5,top);
+        }
+      }else if(tint!==0x67923f){
         for(let i=0;i<8;i++){
           const xx=p.x+size.x*((i+.5)/8-.5);
           for(const y of [.35,.86])place('leaf-broad',vec(xx,h*y,p.z+size.z*.48),
             vec(size.x*.32,h*.72,1),new THREE.Color(tint).multiplyScalar(.93+r()*.55),r()-.5);
         }
       }
+    }
+  }
+
+  // High-detail right entrance hedge. Use smaller overlapping interior
+  // cushions and separate curved leaves. Fixed bounds are shared with the
+  // scene plan; nothing projects into the gateway or LED-side path.
+  function entranceHedge(x,z,w,d,h,tint,rim=0,grade=0) {
+    const r=randomAt(x+13.87,z-17.03), color=new THREE.Color(tint);
+    const left=x-w/2+rim, right=x+w/2-rim, back=z-d/2+.018, front=z+d/2-.018;
+    const width=right-left, depth=front-back;
+    const pt=(xx,y,zz)=>vec(xx,grade+y,zz);
+    const shades=[0xb0a983,0xc4ce93,0x9bbb73,0xbaad79,0xd2cc96,0x96a567,0xa8bf8a];
+    const shade=(scale)=>color.clone().multiply(new THREE.Color(shades[Math.floor(r()*shades.length)]))
+      .multiplyScalar(scale*(.81+.47*r()));
+    const wave=(zz,xx)=>h*(.918+.041*Math.sin((zz-z)*3.81+(xx-x)*6.3)+.024*Math.sin((zz-z)*9.2-(xx-x)*3.6));
+    const q=new THREE.Quaternion(), eu=new THREE.Euler(0,0,0,'YXZ');
+    const extent=grade>.1?.079:.089, clamp=THREE.MathUtils.clamp;
+    // Keep the full transformed leaf (not just its centre) inside the bed.
+    function leaf(xx,yy,zz,pitch,yaw,roll,size,brightness) {
+      xx=clamp(xx,left+extent,right-extent);zz=clamp(zz,back+extent,front-extent);
+      q.setFromEuler(eu.set(pitch,yaw,roll,'YXZ'));
+      place('hedge-leaf',pt(xx,yy,zz),vec(size*(.51+.17*r()),size,.78*size),
+        shade(brightness),q);
+    }
+    const innerW=width-.46, innerD=depth-.46, innerX=left+.23, innerZ=back+.23;
+    const nz=Math.ceil(innerD/.36), nx=Math.ceil(innerW/.39);
+    // Deep interior cushions cast occlusion through small gaps, without a
+    // continuous green wall on any exposed surface.
+    for(let k=0;k<nz;k++)for(let j=0;j<nx;j++){
+      const xx=innerX+innerW*((j+.5+.22*(r()-.5))/nx);
+      const zz=innerZ+innerD*((k+.5+.26*(r()-.5))/nz);
+      const y=wave(zz,xx)*(.75+.18*r());
+      place('hedge',pt(xx,y*.51+.047,zz),
+        vec(Math.min(.49,(right-xx-.208)*1.82,(xx-left-.208)*1.82),y,
+          Math.min(.55,(front-zz-.202)*1.82,(zz-back-.202)*1.82)),
+        color.clone().multiplyScalar(.44+.33*r()),(r()-.5)*.26);
+    }
+    // Dense sunlit leaf groups with some thinner patches, as on a cut hedge.
+    const nZ=Math.ceil(depth/.091),nX=Math.ceil(width/.092);
+    for(let k=0;k<nZ;k++)for(let j=0;j<nX;j++){
+      const xx=left+width*((j+.19+.61*r())/nX);
+      const zz=back+depth*((k+.18+.64*r())/nZ);
+      const yy=wave(zz,xx)+(r()-.50)*.094;
+      leaf(xx,yy,zz,-1.31+.66*(r()-.5),TAU*r(),(r()-.5)*.6,.102+.047*r(),2.01);
+      if((j+2*k)%3===0)leaf(xx,yy-.08,zz,-1.19+.99*(r()-.5),TAU*r(),(r()-.5)*.8,.095+.044*r(),1.53);
+    }
+    const rows=Math.ceil(h/.099), sides=Math.ceil(depth/.109);
+    for(const side of [-1,1])for(let k=0;k<sides;k++)for(let j=0;j<rows;j++){
+      // Leave the ground-facing skirt partly open for low woody branches.
+      if(j===0 && r()<.74 || j===1 && r()<.44)continue;
+      const f=(j+.17+r()*.68)/rows,zz=back+depth*((k+.13+.74*r())/sides);
+      const xx=(side<0?left:right)-side*(.087+.064*r()+.038*(1-f)*(1-f));
+      const yy=.058+f*(wave(zz,xx)-.052);
+      leaf(xx,yy,zz,(r()-.5)*1.16,side*Math.PI/2+(r()-.5)*1.75,
+        (r()-.5)*2.64,.105+.047*r(),1.35+.68*f);
+      if((k+j)%4===0)leaf(xx-side*.066,yy-.018,zz,.62-r(),side*Math.PI/2+(r()-.5)*2.1,
+        (r()-.5)*2.4,.111+.037*r(),1.39);
+    }
+    for(const side of [-1,1])for(let k=0;k<nX;k++)for(let j=0;j<rows;j++){
+      if(j===0&&r()<.58)continue;
+      const xx=left+width*((k+.13+.74*r())/nX);
+      const f=(j+.18+.62*r())/rows;
+      const zz=(side<0?back:front)-side*(.087+.055*r()+.041*(1-f)*(1-f));
+      leaf(xx,.06+f*(wave(zz,xx)-.056),zz,(r()-.5)*1.19,(side<0?Math.PI:0)+(r()-.5)*1.75,
+        (r()-.5)*2.47,.103+.048*r(),1.46+.68*f);
+    }
+    const plants=Math.ceil(depth/.41);
+    // Forked young shoots show where daylight passes through the skirt.
+    for(let k=0;k<plants;k++)for(const side of [-1,1]){
+      const zz=back+depth*((k+.22+.56*r())/plants);
+      const ed=side<0?left:right;
+      const stem=pt(ed-side*(.29+.13*r()),.075,zz);
+      const elbow=pt(ed-side*(.155+.06*r()),h*(.31+.13*r()),zz+(r()-.5)*.095);
+      const twig=new THREE.Color(0x71624b).multiplyScalar(.65+.42*r());
+      beam('hedge-wood',stem,elbow,.019+r()*.014,twig);
+      for(const s of [-1,1]){
+        const tip=vec(elbow.x+side*.095,elbow.y+h*(.14+.21*r()),clamp(zz+s*(.093+.11*r()),back+.067,front-.067));
+        beam('hedge-wood',elbow,tip,.008+r()*.005,twig);
+      }
+    }
+  }
+
+  function hedgeJoin(x,z,joinX,span,grade,h){
+    // Tiny overlapping outer leaves bridge two abutting beds visually,
+    // staying within their joint band. No duplicate foundation or bulk.
+    const r=randomAt(x+7.835,z-3.217), q=new THREE.Quaternion();
+    const depth=span-.19,color=new THREE.Color(0x4b673b);
+    for(let i=0;i<11;i++)for(let j=0;j<5;j++){
+      const u=depth*((i+.25+.5*r())/11-.5),t=(r()-.5)*.074;
+      const y=grade+h*(.19+.187*j+.075*r());
+      const xx=x+(joinX?t:u),zz=z+(joinX?u:t);
+      q.setFromEuler(new THREE.Euler(j===4?-1.15:(r()-.5)*1.14,
+        (joinX?0:Math.PI/2)+TAU*r(),(r()-.5)*.93,'YXZ'));
+      place('hedge-leaf',vec(xx,y,zz),vec(.052+r()*.025,.102+r()*.023,.10),
+        color.clone().multiplyScalar(.78+r()*.31+j*.13),q);
     }
   }
 
@@ -382,7 +523,7 @@ export function createGarden(scene) {
       mesh.name = 'garden/' + name;
       // The directional map is static. Let perforated sprays imprint
       // mottled shade on roads; omit distant cutouts on touch devices.
-      mesh.castShadow = !name.startsWith('leaf-')||!window.matchMedia('(pointer: coarse)').matches;
+      mesh.castShadow = (!name.startsWith('leaf-')&&name!=='hedge-leaf')||!window.matchMedia('(pointer: coarse)').matches;
       mesh.receiveShadow = true;
       matrices.forEach((m, i) => {
         mesh.setMatrixAt(i, m);
@@ -395,5 +536,5 @@ export function createGarden(scene) {
       matrices.length = colors.length = 0;
     }
   }
-  return {tree, hedge, lamp, bench, finish};
+  return {tree, hedge, entranceHedge, hedgeJoin, lamp, bench, finish};
 }

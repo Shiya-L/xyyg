@@ -39,10 +39,25 @@ const manifestPlugin = {
   },
 };
 
+// Public web builds never embed local-only private avatars or classroom NPCs.
+const virtualStubsPlugin = {
+  name: 'virtual-local-stubs',
+  setup(builder) {
+    builder.onResolve({filter: /^virtual:(naiwa-local-avatar|class19-private-npc)$/}, args => ({
+      path: args.path,
+      namespace: 'xyyg-virtual-stub',
+    }));
+    builder.onLoad({filter: /.*/, namespace: 'xyyg-virtual-stub'}, () => ({
+      contents: 'export default null;',
+      loader: 'js',
+    }));
+  },
+};
+
 const [jsResult, cssResult] = await Promise.all([
   build({
     entryPoints: ['src/main.js'],
-    plugins: [manifestPlugin],
+    plugins: [manifestPlugin, virtualStubsPlugin],
     bundle: true,
     minify: true,
     splitting: true,
@@ -106,16 +121,19 @@ await Promise.all([
   writeFile(join(DIST_DIR, 'index.html.br'), htmlComp.br),
 ]);
 
-const plinthGz = modelStats.find(s => s.id === 'chongli-plinth')?.gzKB ?? 0;
+const blockingIds = new Set(['chongli-plinth', 'fp-right-arm', 'campus-pa-horn']);
+const blockingModelGz = modelStats
+  .filter(s => blockingIds.has(s.id))
+  .reduce((sum, s) => sum + s.gzKB, 0);
 const smallMapKB = textureStats.find(s => s.key === 'map-small')?.webpKB ?? 0;
 const outdoorModelGz = modelStats
-  .filter(s => !['classroom', 'tafi-v7', 'chongli-plinth'].includes(s.id))
+  .filter(s => !blockingIds.has(s.id) && s.id !== 'classroom' && s.id !== 'tafi-v7')
   .reduce((sum, s) => sum + s.gzKB, 0);
 const outdoorTexKB = textureStats
   .filter(s => !s.key.startsWith('floor-') && s.key !== 'map-large' && s.key !== 'map-small')
   .reduce((sum, s) => sum + s.webpKB, 0);
-const firstFrameGz = Math.round((htmlComp.gz.length + cssComp.gz.length + firstJsGz) / 1024) + plinthGz + smallMapKB;
-const firstFrameBr = Math.round((htmlComp.br.length + cssComp.br.length + firstJsBr) / 1024) + plinthGz + smallMapKB;
+const firstFrameGz = Math.round((htmlComp.gz.length + cssComp.gz.length + firstJsGz) / 1024) + blockingModelGz + smallMapKB;
+const firstFrameBr = Math.round((htmlComp.br.length + cssComp.br.length + firstJsBr) / 1024) + blockingModelGz + smallMapKB;
 
 const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
 console.log(

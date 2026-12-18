@@ -1,6 +1,15 @@
+import {mountMarket} from './indoor-market.js';
 import {finishPavements, asphalt, insetBrick, seed} from './pavement.js';
 import {northWall,eastGate,courtGate,entryDisplay} from './site-plan.js';
+import {northLane,northLaneEdges,northLaneSite} from './north-lane-site.js';
+import {northLaneWall} from './north-lane-wall.js';
+import {northLanePlanting} from './north-lane-planting.js';
 import {streetDetails} from './street-details.js';
+import {chongxinSite,chongxinCrossing} from './chongxin-site.js';
+import {trackWalk,trackWalkCut,trackWalkPaving} from './track-walk.js';
+import {trackWalkPlanting} from './track-walk-planting.js';
+import {trackWalkBrick} from './track-walk-brick.js';
+import {trackWalkHardware,trackContextTower} from './track-walk-hardware.js';
 import {entranceDisplay,createLedDisplay} from './entrance-display.js';
 import {entrance,sage,courtyard} from './landmarks.js';
 import * as T from 'three';
@@ -10,7 +19,8 @@ import {createGarden} from './garden.js';
 import {buildSports} from './sports.js';
 import {buildings} from './buildings.js';
 import {teachingCourt,courtyardTrees} from './teaching-court.js';
-import {fieldAccess,approachReserved} from './field-access.js';
+import {fieldAccess,approachReserved,athletics,eastFence,besideAthletics,northFence,southFence} from './field-access.js';
+import guestPose from './classroom-guest-placement.json' with {type:'json'};
 
 function groundMaterial(size,lines=0,grass=false,bakedKey=''){
   const baked=bakedKey?getBakedTexture(bakedKey,{colorSpace:T.SRGBColorSpace,repeat:true,anisotropy:4}):null;
@@ -65,15 +75,20 @@ function groundMaterial(size,lines=0,grass=false,bakedKey=''){
   mat.customProgramCacheKey=()=>String(size);
   return mat;
 }
+import {classDoorHeight} from './class-door-control.js';
 export function campus(scene,gate=null,models={}){
   const pending=models.pending||{};
   const hasTeaching=!!(models.teaching||pending.teaching);
   const hasSport=!!(models.sport||pending.sport);
   const hasGate=!!(models.gate||pending.gate);
   // Local components are placed by the building; no duplicate at world zero.
-  for(const [name,zone] of Object.entries(models))if(name!=='chongliPlinth'&&zone?.isObject3D)scene.add(zone);
+  for(const [name,zone] of Object.entries(models))if(name!=='chongliPlinth'&&name!=='classWings'&&name!=='fictionalPassage'&&zone?.isObject3D)scene.add(zone);
   const k=kit(scene),g=createGarden(scene),trees=courtyardTrees(k,g);
   const {box,cyl,orb,line,panel,slab,label,block,mark,shadow}=k;
+  if(models.classroomGuest){
+    const [x,,z]=guestPose.position;
+    block(x,z,...guestPose.footprint);
+  }
   const pools=new T.MeshBasicMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,opacity:0,
     map:canvasMap(128,128,c=>{
       const color=c.createRadialGradient(64,64,0,64,64,64);
@@ -108,21 +123,42 @@ export function campus(scene,gate=null,models={}){
     shadow(x,z,h*.99,h*.99);
     if(h>7&&kind==='poplar')cyl(x,.62,z,.019*h,1.18,0xe4e1cf);
   }
-  function avenue(x1,z1,x2,z2,n,height=10,kind='broad'){
+  const trackWalkHere=z=>z>trackWalk.start&&z<trackWalk.end;
+  function avenue(x1,z1,x2,z2,n,height=10,kind='broad',replaceSegment=false){
     for(let j=0;j<n;j++){
-      const s=(j+.5)/n;
-      tree(x1+(x2-x1)*s,z1+(z2-z1)*s,height*(.8+rand()*.33),kind);
+      const s=(j+.5)/n, z=z1+(z2-z1)*s, h=height*(.8+rand()*.33);
+      // Consume the same seeded draw to keep every non-target tree fixed.
+      if(replaceSegment&&(trackWalkHere(z)||(x1===-156&&besideAthletics(z))))continue;
+      tree(x1+(x2-x1)*s,z,h,kind);
     }
   }
   const road=(x,z,w,d,y=.065)=>{
-    slab(x,z,w,d,0x747475,y,0,tar);
-    mark(x,z,w,d,'road');
+    const formerTrack=x===trackWalk.x&&z===-145&&d===228;
+    const trackSegments=formerTrack?trackWalkCut(z-d/2,z+d/2):null;
+    if(trackSegments){
+      for(const [l,r] of trackSegments){
+        slab(x,(l+r)*.5,w,r-l,0x747475,y,0,tar);
+        mark(x,(l+r)*.5,w,r-l,'road');
+      }
+    }else{
+      slab(x,z,w,d,0x747475,y,0,tar);
+      mark(x,z,w,d,'road');
+    }
     const across=w>d;
     const axis=(u,v,l,b,c)=>slab(x+(across?u:v),z+(across?v:u),across?l:b,across?b:l,c,y+.007);
     const width=across?d:w,len=across?w:d;
     const forecourt=z===-27&&across;
     for(let i of [-1,1]){
-      if(forecourt&&i<0){
+      const crossing=i!==0&&!across&&x===chongxinSite.roadX&&z===-144;
+      if(trackSegments){
+        for(const [l,r] of trackSegments)axis((l+r)*.5-z,(width/2-.24)*i,r-l,.112,0xede7db);
+      }else if(across&&z===northLane.roadZ&&x===61){
+        for(const [l,r] of northLaneEdges(x-len/2,x+len/2))
+          axis((l+r)/2-x,(width/2-.24)*i,r-l,.112,0xede7db);
+      }else if(crossing){
+        const lower=z-len/2,upper=z+len/2, c=chongxinSite.crossingZ, offset=(width/2-.24)*i;
+        for(const [l,r] of [[lower,c-1.75],[c+1.75,upper]])axis((l+r)/2-z,offset,r-l,.112,0xede7db);
+      }else if(forecourt&&i<0){
         // The plaza and the curved curb interrupt the northern paint stripe.
         for(const [l,r] of [[x-len/2,-41],[28,x+len/2]])
           axis((l+r)/2-x,-width/2+.24,r-l,.112,0xede7db);
@@ -130,7 +166,11 @@ export function campus(scene,gate=null,models={}){
     }
     for(let j=3;j<len-1;j+=6){
       if(forecourt&&Math.abs(x+j-len/2)<34)continue;
-      axis(j-len/2,0,2.5,.102,0xeed39c);
+      if(!across&&x===chongxinSite.roadX&&z===-144&&Math.abs(z+j-len/2-chongxinSite.crossingZ)<3.12)continue;
+      if(formerTrack){
+        const mid=z+j-len/2;
+        for(const [l,r] of trackWalkCut(mid-1.25,mid+1.25))axis((l+r)*.5-z,0,r-l,.102,0xeed39c);
+      }else axis(j-len/2,0,2.5,.102,0xeed39c);
     }
   };
   function zebra(x,z,north=true){
@@ -141,16 +181,22 @@ export function campus(scene,gate=null,models={}){
   walk(12,-131,570,263,0xd8beaa,.016);
   for(const [x,z,w,d] of [[-220,-131,119,262],[0,-240,82,50],[0,-215,82,68],[-108.75,-22,103.5,40],[108,-20,116,40],[1,-59,84,51],[-95,-162,75,26],[108,-164,64,21],[110,-203,62,22],[110,-78,58,18],[225,-194,62,9],[225,-219,62,9],[225,-32,62,9],[225,-57,62,9]])grass(x,z,w,d);
   // Sports markings match the actual scene: one oval and its northern hard courts.
-  mark(-217.5,-98,94,178,'field');
+  mark(athletics.x,athletics.z,athletics.width,athletics.depth,'field');
+  // Continuous green grade under the translated athletics footprint; the north
+  // hard courts and the narrow road sit on their own, higher, unchanged grades.
+  grass((eastFence-163)/2,(northFence+southFence)/2,eastFence+163,southFence-northFence,.035);
   mark(-220,-226,102,59,'court');
   buildSports(scene,block,mark,hasSport,surfaces);
+  if(models.teaching&&!models.teaching.userData.interactiveBinRetired)block(-53.48,-90.59,.54,.54,1.59);
+  if(models.sport&&!models.sport.userData.interactiveBinRetired)block(-169.16,-221.94,.62,.60,1.10);
   // The strip is identified on aerials and DS14, not a second sports ground.
   // Position-based variation avoids displacing the established east half.
   for(let i=0;i<17;i++)tree(-266.5+i*5.74,-193.1+.49*Math.sin(i*5.6),7.1+(Math.sin(i*3.6)+1)*1.3);
   // Red-brick courtyard paving and approach paths; not sports grounds.
   // Approach paths and bordering plantings at the west and east ends.
 
-  for(const side of [-1,1])g.hedge(-152+side*3,-27.65,2.8,11.1,1.04);
+  g.hedge(eastFence+.54,-27.65,.65,9.8,.82);
+  g.hedge(-149,-27.65,2.8,11.1,1.04);
   for(let j=0;j<3;j++)tree(-152,-26+6*j,7+j*.7);
   walk(-96,-78,86,33,0xeddac8);
   // Brick inset framed by a pale concrete apron and narrow planting strips.
@@ -183,8 +229,20 @@ export function campus(scene,gate=null,models={}){
   // The north cross street, school axis and the two side drives.
   for(const [x,z,w,d] of [[-150,-145,8,228],[-46,-144,8,230],[46,-144,8,230],[176,-134,9,250],[eastGate,-124,8,261]])road(x,z,w,d);
   for(const [i,[x,z,w,d]] of [[-108,-38,135,7],[111,-38,131,7],[0,-177.5,98,7],[61,-249,424,7],[-96,-121,104,7],[111,-121,128,7],[224.5,-164,97,8],[224.5,-86,97,8],[-15,-27,270,16]].entries())road(x,z,w,d,.075+i*.00069);
+  northLaneSite(k,northLane,surfaces);
+  northLaneWall(k,{x0:northLane.wallX0,x1:northLane.wallX1,wallZ:northLane.wallZ,top:northLane.wallTop});
+  northLanePlanting(k,g,{...northLane,leftHedgeZ:-244.70,leftTrunkZ:-241.9,rightTrunkZ:-254.09,
+    exclusions:[{x:northLane.openingX,half:northLane.openingHalf,side:'left'}],
+    rightTrunkExclusions:northLane.lampX.map(x=>({x,half:1}))});
   for(const z of [-86,-164]){zebra(184,z,false);zebra(265,z,false)}
   zebra(176,-125);zebra(146,-38,false);
+  chongxinCrossing(k,walk,g);
+  trackWalkPaving(k,surfaces);
+  const walkingLanePockets=[];
+  trackWalkPlanting(k,g,{...trackWalk,sideEdge:trackWalk.width*.5,westFenceX:eastFence,
+    plantPocket:(x,z,w,d,kind)=>walkingLanePockets.push([x,z,w,d,kind])});
+  trackWalkBrick(k,trackWalk,surfaces,walkingLanePockets);
+  trackWalkHardware(k,trackWalk);
   walk(146,-32,46,6,0xcf9880,.058);
   walk(186,-125,11,60,0xd5a990,.058);
   if(!hasSport)walk(-161,courtGate,15,4.9,0xc09278,.088);
@@ -208,21 +266,22 @@ export function campus(scene,gate=null,models={}){
     for(let j=0;j<16;j++){
       let x=s*(10.9+rand()*28),z=-37-rand()*29;
       const h=7+rand()*5;
-      if(s>0&&x<30&&z>-47)continue;
+      if(s>0&&x<30&&z>-47||s<0&&x>-35&&z>-48)continue;
       tree(x,z,h);
     }
     for(let [x,z,w,d] of [[10,-52,2,27],[40,-52,1.6,29],[25,-37,29,2],[25,-66,30,1.6],[26,-43,18,2],[26,-57,15,2]]){
-      // The display, stone row and the offset notice hedge share the east verge.
+      // The entrance module owns both verges beside the crossing.
       if(s===1&&z===-37){g.hedge(33.8,z,11.4,d,1.12,0x34492b);continue}
-      if(s===1&&x===10){g.hedge(10,-55.7,2,19.6,1.12,0x40582e);continue}
-      if(s<0&&(z===-37||x===10)){g.hedge(s*x,z,w,d,1.06,0x334827);continue}
+      if(s===1&&x===10){g.entranceHedge(10,-55.7,2,19.6,1.12,0x476337,.012);continue}
+      if(s<0&&x===10){g.hedge(-10,-56.2,2,18.6,1.06,0x334827);continue}
+      if(s<0&&z===-37){g.hedge(s*x,z,w,d,1.06,0x334827);continue}
       if(s===1&&z===-43)continue;
       g.hedge(s*x,z,w,d,1.12);
     }
     for(let [x,z1,z2] of [[s*51,-41,-113],[s*51,-129,-247],[s*41,-186,-245]])avenue(x,z1,x,z2,Math.round((z1-z2)/8),9.3);
     for(let z of [-74,-103,-140,-169,-207,-235]){
       lamp(s*51,z,-s*PI/2);
-      if(s<0)lamp(-155,z,PI/2);else lamp(170,z,PI/2);
+      if(s<0){if(!trackWalkHere(z))lamp(besideAthletics(z)?eastFence+.65:-155,z,PI/2);}else lamp(170,z,PI/2);
     }
     for(let i=0;i<13;i++){
       const x=s*(55+rand()*(s<0?21:62)),z=-3-rand()*8;
@@ -233,21 +292,32 @@ export function campus(scene,gate=null,models={}){
   // sports area and the academic wings, without placing unlocated monuments.
   for(const s of [-1,1]){
     const curb=-150+s*4.12;
-    walk(-150+s*5.32,-146,2.05,194,0xc1a391,.061);
+    for(const [l,r] of trackWalkCut(-243,-49)){
+      if(s>0||r<=northFence){walk(-150+s*5.32,(l+r)*.5,2.05,r-l,0xc1a391,.061);continue;}
+      if(l<northFence)walk(-155.32,(l+northFence)*.5,2.05,northFence-l,0xc1a391,.061);
+      // Only a narrow maintenance verge between the full-width road ends and the
+      // moved fence. The old 2.05 m strip would otherwise pass beneath the fence.
+      const a=Math.max(l,northFence),x0=eastFence+.24,x1=athletics.roadWest-.18;
+      walk((x0+x1)/2,(a+r)*.5,x1-x0,r-a,0xc1a391,.061);
+    }
+    const curbBetween=(l,r)=>{
+      for(const [a,b] of trackWalkCut(l,r))box(curb,.079,(a+b)*.5,.15,.14,b-a,0xb1aa97,0,false);
+    };
     let start=-243;
     for(const {z,width} of [...fieldAccess].sort((a,b)=>a.z-b.z)){
       const stop=Math.min(-49,z-width/2-.3);
-      if(stop>start)box(curb,.079,(start+stop)/2,.15,.14,stop-start,0xb1aa97,0,false);
+      if(stop>start)curbBetween(start,stop);
       start=z+width/2+.3;
       if(start>=-49)break;
     }
-    if(start< -49)box(curb,.079,(start-49)/2,.15,.14,-49-start,0xb1aa97,0,false);
+    if(start< -49)curbBetween(start,-49);
     for(let j=0;j<42;j++){
       const z=-51-4.55*j;
-      if(fieldAccess.some(p=>Math.abs(p.z-z)<p.width/2+.3))continue;
+      if(trackWalkHere(z)||fieldAccess.some(p=>Math.abs(p.z-z)<p.width/2+.3))continue;
       box(curb,.148,z,.155,.009,.026,0x888477,0,false);
     }
     for(const z of [-72,-119,-180,-230]){
+      if(trackWalkHere(z))continue;
       box(curb+s*.31,.08,z,.49,.041,.74,0x646969,0,false);
       for(let q=-3;q<=3;q++)box(curb+s*.31,.104,z+q*.087,.423,.008,.03,0x959994,0,false);
     }
@@ -256,6 +326,11 @@ export function campus(scene,gate=null,models={}){
   for(const {z,west,east,width} of fieldAccess){
     const cx=(west+east)/2,len=east-west;
     slab(cx,z,len,width,0xc9c3ae,.123,0,tile);
+    const joint=athletics.roadWest;
+    // Meet the asphalt at grade without adding a new floor to the established
+    // lane. The raised paver height tapers down in its final 0.35 m.
+    k.walkSurfaces.push([(west+joint)/2,z,joint-west,width,
+      x=>.123*Math.min(1,Math.max(0,(joint-x)/.35))]);
     mark(cx,z,len,width,'road');
     for(const side of [-1,1]){
       const bz=z+side*(width/2+.95);
@@ -263,28 +338,28 @@ export function campus(scene,gate=null,models={}){
       box(cx,.16,z+side*(width/2+.18),len,.11,.18,0xafae9e,0,false);
       for(let x=west+.6;x<east;x+=1.05)
         slab(x,z+side*(width/2+.18),.027,.18,0x898a7e,.218);
-      for(const x of [-174.5,-158.9]){
+      for(const x of [west+.62,eastFence+1.06]){
         slab(x,z+side*(width/2-.31),.52,.42,0x535c59,.131);
         for(let q=-3;q<=3;q++)slab(x+q*.065,z+side*(width/2-.31),.026,.34,0x899491,.135);
       }
-      for(const x of [-163,-158.5]){
-        const pz=z+side*(width/2+2.12);
-        box(x,.13,pz,1.86,.22,1.72,0x959589,0,false);
-        slab(x,pz,1.62,1.49,0x695843,.25,0,brick);
-        for(const s of [-1,1]){
-          box(x+s*.854,.25,pz,.142,.089,1.72,0xb7b2a3,0,false);
-          box(x,.25,pz+s*.793,1.57,.089,.127,0xb4b0a1,0,false);
-          for(let i=0;i<5;i++)orb(x+s*(.19+i*.082),.29+(i%3)*.035,pz+.46*Math.cos(i*2.39+s),.16+(i%3)*.046,[0x486841,0x66834a,0x728750][i%3]);
-        }
+      // Fit the inherited planter pocket between fence and full-width road.
+      // Entire footprint remains west of the roadway and outside both gate mouths.
+      const x=eastFence+.57,pz=z+side*(width/2+2.12);
+      box(x,.096,pz,.64,.18,1.38,0x959589,0,false);
+      slab(x,pz,.53,1.26,0x695843,.194,0,brick);
+      for(const s of [-1,1]){
+        box(x+s*.282,.194,pz,.075,.068,1.38,0xb7b2a3,0,false);
+        box(x,.194,pz+s*.653,.50,.068,.074,0xb4b0a1,0,false);
+        for(let i=0;i<3;i++)orb(x+s*.085,.242+(i%3)*.029,pz+s*(i*.245+.02),.116+(i%3)*.016,[0x486841,0x66834a,0x728750][i%3]);
       }
     }
     for(let x=-151.7;x<-148.5;x+=.54)
       slab(x,z,.28,3.4,0xf6ecd5,.134);
-    for(let q=-4;q<=4;q++)slab(-168.02,z+q*.64,.23,.318,0xd6c395,.135);
+    for(let q=-4;q<=4;q++)slab(eastFence-.02,z+q*.64,.23,.318,0xd6c395,.135);
   }
   for(const x of [-156,-143,169,183,265]){
     const sections=x>=169?[[-10,-32],[-44,-79],[-92,-115],[-135,-157],[-171,-242]]:[[-43,-115],[-128,-245]];
-    for(const [a,b] of sections)avenue(x,a,x,b,Math.round((a-b)/8),10.8,x===-143?'poplar':'broad');
+    for(const [a,b] of sections)avenue(x,a,x,b,Math.round((a-b)/8),10.8,x===-143?'poplar':'broad',x===-143||x===-156);
   }
   for(const s of [-1,1]){
     const z=courtGate+s*4.8;
@@ -308,9 +383,9 @@ export function campus(scene,gate=null,models={}){
   }
   tree(61,-45.7,10.7);
   // DS01 has open sky above the road camera, no speculative tree across it.
-  for(const x of [8,21])tree(x,-17.8,11.5);
+  for(const x of [8,21])tree(x,-15.2,7.75);
   // Planted gaps in the western parking strip and the corner by the hall.
-  for(const [x,z,h] of [[-32.5,-22,9.4],[-41.5,-22,11.3],[-50.5,-22,10.2],
+  for(const [x,z,h] of [[-32.5,-22,7.36],[-41.5,-22,8.05],[-50.5,-22,8.49],
     [-59.5,-22,9.7],[-76.8,-22.3,13.4],[-76.8,-27.4,11.4],[-77.1,-30.4,9.5]]){
     slab(x,z,2.36,2.48,0xb2ac9e,.115);
     slab(x,z,2.11,2.23,0x574d3c,.124);
@@ -320,6 +395,11 @@ export function campus(scene,gate=null,models={}){
   const ledDisplay=createLedDisplay();
   if(models.gate)ledDisplay.attachToGateModel(models.gate);
   entranceDisplay(k,g,tree,tar,hasGate,ledDisplay);
+  // Same grass and grading as the surrounding campus. Exact cutout in
+  // both the Blender apron and the fallback keeps faces from overlapping.
+  const green=entryDisplay.greenInset;
+  grass((green.left+green.right)/2,(green.front+green.back)/2,
+    green.right-green.left,green.front-green.back,green.height);
   streetDetails(k,g,tree,surfaces);
   let updateClass19Clock=null;
   const seatRooms=[],classroomGroups=[],setNight=buildings(k,g,seatRooms,trees,models,classroomGroups,fn=>{updateClass19Clock=fn});
@@ -510,11 +590,9 @@ export function campus(scene,gate=null,models={}){
   for(let z=northWall+8;z<0;z+=8){
     tree(-275,z,8+rand()*4,'broad',false);tree(301,z,9+rand()*4,'poplar',false);
   }
-  for(let j=0;j<12;j++){
-    const z=-40-8.4*j;
-    tree(-165.8,z,7.6+rand()*1.8);
-    if(j%2===0&&!approachReserved(-163.7,z,2))g.bench(-163.7,z,PI/2);
-  }
+  // The former wide outer verge is now part of the playing field. Consume
+  // its seeded tree heights so unrelated neighbourhood trees remain unchanged.
+  for(let j=0;j<12;j++)rand();
   // The green belt and the surrounding streets fade into the horizon.
   k.setZone('outer');
   const distantCrown=new T.DodecahedronGeometry(1),distantMat=new T.MeshLambertMaterial();
@@ -544,6 +622,7 @@ export function campus(scene,gate=null,models={}){
   town(k);
   k.setZone('');
   finishPavements(k,surfaces);
+  mountMarket(k);
   g.finish();k.finish();
   // Lightweight silhouette placeholders while Blender GLBs stream in progressively.
   const placeholders=new Map();
@@ -607,7 +686,7 @@ export function campus(scene,gate=null,models={}){
   function obstacleHeight(x,z){
     if(x< -277||x>303||z<northWall+1||z>22)return Infinity;
     const list=grid.get(Math.floor(x/8)+1000*Math.floor(z/8));
-    let top=0;
+    let top=classDoorHeight(x,z);
     if(list)for(const [x0,x1,z0,z1,h] of list){
       if(x>x0-.29&&x<x1+.29&&z>z0-.29&&z<z1+.29){
         if(h===undefined)return 17;
@@ -616,9 +695,22 @@ export function campus(scene,gate=null,models={}){
     }
     return top;
   }
+  // Hands and line of sight are not 58 cm-wide characters. Keep the collision
+  // grid but use uninflated, height-aware masonry, not the target moving leaf.
+  function hasClearRay(from,to){
+    const dx=to.x-from.x,dy=to.y-from.y,dz=to.z-from.z,len=Math.hypot(dx,dy,dz);
+    const n=Math.max(1,Math.ceil(len/.065));
+    for(let i=1;i<n;i++){
+      const t=i/n;if(len*(1-t)<.075)break;
+      const x=from.x+dx*t,y=from.y+dy*t,z=from.z+dz*t;
+      for(const [x0,x1,z0,z1,h] of grid.get(Math.floor(x/8)+1000*Math.floor(z/8))||[]){
+        if(x>x0&&x<x1&&z>z0&&z<z1&&y<(h??17))return false;
+      }
+    }return true;
+  }
   function walkHeight(x,z){
     let floor=0;
-    for(const [px,pz,w,d,h] of k.walkSurfaces)if(Math.abs(px-x)<w/2&&Math.abs(pz-z)<d/2)floor=Math.max(floor,h);
+    for(const [px,pz,w,d,h] of k.walkSurfaces)if(Math.abs(px-x)<w/2&&Math.abs(pz-z)<d/2)floor=Math.max(floor,typeof h==='function'?h(x,z):h);
     return floor;
   }
   const litPanes=new Set();
@@ -678,10 +770,11 @@ export function campus(scene,gate=null,models={}){
       if(room.special&&classroomModel)classroomModel.visible=near;
     }
   }
-  return {wave,walkHeight,seatRooms,night,clear:(x,z)=>obstacleHeight(x,z)===0,obstacleHeight,plans:k.plans,obstacles:k.obstacles,attachZoneModel,attachClassroomModel:m=>attachZoneModel('classroom',m),setVisibility,updateClock:nowMs=>updateClass19Clock?updateClass19Clock(nowMs):false,updateLed:status=>ledDisplay.update(status)};
+  return {wave,walkHeight,seatRooms,night,hasClearRay,clear:(x,z)=>obstacleHeight(x,z)===0,obstacleHeight,plans:k.plans,obstacles:k.obstacles,attachZoneModel,attachClassroomModel:m=>attachZoneModel('classroom',m),setVisibility,updateClock:nowMs=>updateClass19Clock?updateClass19Clock(nowMs):false,updateLed:status=>ledDisplay.update(status)};
 }
 
-function town({box,panel}){
+function town(k){
+  const {box,panel}=k;
   const palette=[0xb5b1a6,0xdfd6c4,0xc6ccd1,0xd6c9b9,0xbab5a9];
   const map=canvasMap(256,256,c=>{
     c.fillStyle='#faf9f4';c.fillRect(0,0,256,256);
@@ -696,6 +789,11 @@ function town({box,panel}){
     if(x> -341&&x<366&&z<81&&z>northWall-71)continue;
     const tower=z>60&&z<230||z<northWall-86&&z>northWall-206;
     const h=tower?24+rand()*27:5+rand()*21,w=22+rand()*24,d=16+rand()*14;
+    // The exact existing off-campus placeholder on the photographed axis;
+    // keep its plot, scale and every other generic skyline parcel unchanged.
+    if(tower&&Math.abs(x+146.107)<.006&&Math.abs(z-121.802)<.006&&Math.abs(h-39.474)<.006){
+      trackContextTower(k,x,z,w,d,h);continue;
+    }
     const color=palette[i%palette.length];
     box(x,h/2,z,w,h,d,color,0,false);box(x,h+1,z,w*.55,2,d*.7,0xaaa9a7,0,false);
     box(x,h-.25,z,w+.5,.6,d+.5,0xa8a69e,0,false);

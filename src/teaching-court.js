@@ -1,9 +1,11 @@
+import {groundBays} from './classroom-wings.js';
+import {corridorOrnament} from './corridor-ornament.js';
 import * as T from 'three';
 import {PI,canvasMap,v} from './kit.js';
 
 // The camera in the gallery looks toward +Z. All dimensions below are
 // approximations in scene metres. The two wings run from x=57 to 161.
-const white=0xf3f3f1, band=0xd8bec9, metal=0x98a2a1;
+const white=0xf1f1ed, band=0xd8bec9, metal=0xaeb4b3;
 const paint=draw=>new T.MeshLambertMaterial({map:canvasMap(512,320,draw)});
 const LIP=2.2;
 const openings=[63,81,99,117,135,153];
@@ -13,7 +15,7 @@ function glazing(i){
   return paint((c,w,h)=>{
     const fill=(x,y,a,b,color)=>{c.fillStyle=color;c.fillRect(x,y,a,b)};
     const g=c.createLinearGradient(0,0,0,h);
-    for(const [t,col] of [[0,'#41434a'],[.25,'#898b86'],[.29,'#485053'],[.71,'#45515a'],[1,'#83949b']])g.addColorStop(t,col);
+    for(const [t,col] of [[0,'#454946'],[.25,'#858e88'],[.29,'#4f5c56'],[.71,'#4b5853'],[1,'#87948d']])g.addColorStop(t,col);
     fill(0,0,w,h,g);
     // Reflections, shadowed transoms and curtains behind the aluminium.
     for(let j=0;j<4;j++){
@@ -107,7 +109,7 @@ function paintBoard(){
   });
 }
 
-export function teachingFacades(k,H,poster,plinth=null){
+export function teachingFacades(k,H,poster,plinth=null,groundFitted=false,pavilionMounted=false){
   function installPlinths(z){
     // Seventeen repetitions of the proven sleeve envelope, not repeating
     // a plaque across all pillars. Source pivot is the floor, metres.
@@ -123,6 +125,7 @@ export function teachingFacades(k,H,poster,plinth=null){
     });
   }
   const {box,panel,label,line,block,shadow,slab}=k;
+  const ornament=corridorOrnament(k);
   const glass=Array.from({length:9},(_,i)=>glazing(i));
   const fan=paint(fanCover);
   // Indirect daylight on the shaded north wall, fading under the sills.
@@ -138,14 +141,14 @@ export function teachingFacades(k,H,poster,plinth=null){
     c.fillStyle='#786d6812';c.fillRect(0,0,2,h);
   });
   const masonry=paint((c,w,h)=>{
-    c.fillStyle='#aeb2b4';c.fillRect(0,0,w,h);
+    c.fillStyle='#969b9a';c.fillRect(0,0,w,h);
     const r=drySeed(7187);
     for(let j=0;j<6;j++)for(let i=-1;i<5;i++){
       const x=128*i+64*(j%2),y=j*h/6,ry=h/6;
-      c.fillStyle=['#939995','#a9aaa5','#87918d','#9e9c96'][(i*7+j*3+12)%4];
+      c.fillStyle=['#838987','#909592','#767e7d','#888b85'][(i*7+j*3+12)%4];
       c.fillRect(x+1,y+1,125,ry-3);
       c.fillStyle='#4f585253';c.fillRect(x+1,y+ry-5,125,2.5);
-      c.fillStyle='#eff0e38c';c.fillRect(x+4,y+2,120,2.35);
+      c.fillStyle='#ccd0c650';c.fillRect(x+4,y+2,120,2.35);
       for(let k=0;k<52;k++){
         const xx=x+3+r()*122,yy=y+3+r()*(ry-8);
         c.fillStyle=k%2?'#675f5244':'#f3eee14c';
@@ -175,19 +178,22 @@ export function teachingFacades(k,H,poster,plinth=null){
     box(x,y,z+side*.038,width+.19,2.39,.085,0xb2b1ae,0,false);
     panel(x,y,z+side*.09,width,2.21,angle,glass[i]);
     for(const dx of [-width/2,0,width/2])
-      box(x+dx,y,z+side*.119,dx===0?.151:.069,2.29,.101,white,0,false);
+      box(x+dx,y,z+side*.119,dx===0?.151:.069,2.29,.101,0xe5e8e6,0,false);
     box(x,y+.547,z+side*.127,width,.055,.061,0xe3e5e5,0,false);
     box(x,y-1.162,z+side*.13,width+.29,.081,.318,0xdcdad6,0,false);
     box(x,y-1.231,z+side*.03,width+.23,.052,.063,0xbcb7b5,0,false);
   }
   function northWall(z,floors,roomStart){
     const h=floors*H;
-    for(let i=0;i<26;i++)panel(59+i*4,.56,z-.024,4,1.06,PI,masonry);
+    const bays=groundFitted?groundBays(z+6):[];
+    const active=(xx,w)=>bays.some(cx=>xx+w/2>cx-6 && xx-w/2<cx+6);
+    for(let i=0;i<26;i++)if(!active(59+i*4,4))panel(59+i*4,.56,z-.024,4,1.06,PI,masonry);
     for(let j=0;j<floors;j++){
       const y=.14+j*H;
       if(j)box(109,y+.038,z-.035,104,.245,.081,band,0,false);
       for(let i=0;i<20;i++){
         const x=59.6+i*5.2;
+        if(!j&&active(x,5.2))continue;
         if(!j&&roomStart>0&&x>roomStart-2&&x<roomStart+14)continue;
         panel(x,y+H/2,z-.014,5.2,H,PI,plaster);
         panel(x,y+1.06,z-.032,5.1,.48,PI,contact,0x7a7370);
@@ -234,10 +240,10 @@ export function teachingFacades(k,H,poster,plinth=null){
   // East cross-wing, looking west. This bay runs along Z, across the court.
   function crossGallery(){
     const x=147.34,z=-81.42,y=.14+H*3;
-    box(x,y+.56,z+1.21,.19,.8,2.4,white);
-    for(let j=0;j<16;j++)box(x,y+.65,z-2.37+j*.153,.024,.87,.024,metal,0,false);
-    for(let j=0;j<5;j++)box(x,y+1.04,z+.08+j*.55,.05,.17,.05,metal,0,false);
-    line(v(x,y+1.14,z-2.42),v(x,y+1.14,z+2.42),.045,0xb7baba);
+    ornament.box('plaster',x,y+.56,z+1.21,.19,.8,2.4);
+    for(let j=0;j<16;j++)ornament.box('silver',x,y+.65,z-2.37+j*.153,.024,.87,.024,false);
+    for(let j=0;j<5;j++)ornament.box('silver',x,y+1.04,z+.08+j*.55,.05,.17,.05,false);
+    line(v(x,y+1.14,z-2.42),v(x,y+1.14,z+2.42),.045,0xb9bdb9);
     for(let j=0;j<62;j++){
       const f=z-2.39+j*.078;
       k.push(pipe,steel,x-.055,y+2.445,f,.0019,2.66,.0019,0x696d69,0,false);
@@ -281,7 +287,7 @@ export function teachingFacades(k,H,poster,plinth=null){
     for(let i=0;i<104;i++)box(57+i,.16,z+1.16,.012,.004,2.32,0xb2aeaa,0,false);
     for(let i=0;i<=16;i++){
       const x=60+6*i;
-      box(x,h/2,lip,.565,h,.44,white);
+      ornament.box('plaster',x,h/2,lip,.565,h,.44);
       if(!realistic){
         panel(x,.66,lip+.226,.59,1.08,0,masonry);
         box(x,.211,lip,.61,.141,.49,0x535656,0,false);
@@ -301,7 +307,10 @@ export function teachingFacades(k,H,poster,plinth=null){
       }
       if(!j)box(109,y+H-.18,lip+.58,104,.1,1.02,0xe3e1dc);
       for(let i=0;i<8;i++){
-        const x=66+12*i, open=!j&&x===roomStart+6;
+        const x=66+12*i, open=!j&&(groundFitted||x===roomStart+6);
+        if(!j&&groundFitted&&!groundBays(z-6).includes(x)){
+          for(const s of [-1,1])windowAt(x+s*2.36,y+2.04,z,3.02,1,i%5);
+        }
         if(!open){
           for(const s of [-1,1]){
             const dx=x+4.55*s;
@@ -323,10 +332,10 @@ export function teachingFacades(k,H,poster,plinth=null){
         if(!j)continue;
         for(const s of [-1,1]){
           const u=x+s*3;
-          box(u,y+.15,lip,5.95,.32,.224,white);
-          box(u+s*1.46,y+.578,lip,2.93,.788,.22,white);
-          for(let r=0;r<20;r++)box(u-s*(.11+r*.141),y+.67,lip,.026,.75,.029,metal,0,false);
-          k.push(pipe,steel,u,y+1.069,lip, .043,6,.043,0xc5c8c7,horizontal,false);
+          ornament.box('coping',u,y+.15,lip,5.95,.32,.224);
+          ornament.box('plaster',u+s*1.46,y+.578,lip,2.93,.788,.22);
+          for(let r=0;r<20;r++)ornament.box('silver',u-s*(.11+r*.141),y+.67,lip,.026,.75,.029,false);
+          k.push(pipe,ornament.silver,u,y+1.069,lip, .043,6,.043,0xffffff,horizontal,false);
           safetyWires(u,y,lip+.035,5.56,roomStart>0&&j===2&&u===105);
         }
       }
@@ -341,6 +350,7 @@ export function teachingFacades(k,H,poster,plinth=null){
     }
     if(roomStart>0){
       for(const dx of [-12,0])for(const offset of [1.45,10.55]){
+        if(groundFitted&&dx!==0)continue;
         const x=roomStart+dx+offset;
         // Keep the front-door sign above the glazed transom, below the soffit.
         const hasTransom=dx===0?offset===10.55:offset===1.45;
@@ -389,7 +399,7 @@ export function teachingFacades(k,H,poster,plinth=null){
         for(let i=1;i<=9;i++)box(55.9+i*.146,y+.59,z+dz,.025,1,.026,metal,0,false);
       }
     }
-    if(roomStart>0)crossGallery();
+    if(roomStart>0&&!pavilionMounted)crossGallery();
     label(56.86,h-2.36,z-4.58,1.78,5.63,-PI/2,name,'#534037','',true);
     panel(56.86,7.53,z-2.12,5.57,7.43,-PI/2,poster);
     shadow(109,z-5.87,130,3);

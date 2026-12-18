@@ -25,34 +25,48 @@
     <button id="room-toggle" type="button" aria-haspopup="dialog" data-tip="多人联机房间"><span id="room-badge">联机</span></button>
     <button id="chat-toggle" type="button" aria-haspopup="dialog" data-tip="房间公屏聊天" data-key="T" hidden>聊天<kbd class="key">T</kbd></button>
   </nav>
-  <div class="tools">
-    <button class="glass circle" id="time" aria-label="切换时间" data-tip="切换时段" data-key="N"><i data-i="sun"></i></button>
-    <button class="glass circle" id="audio" aria-label="校园声景" aria-pressed="false" data-tip="校园声景" data-key="B"><i data-i="soundOff"></i></button>
-    <button class="glass circle" id="guestbook-btn" aria-label="校友留言墙" aria-haspopup="dialog" data-tip="校友留言墙" data-key="G"><i data-i="wall"></i></button>
-    <button class="glass circle" id="assistant-btn" aria-label="校园咨询台" aria-haspopup="dialog" data-tip="校园咨询台 · 小新" data-key="K"><i data-i="bot"></i></button>
-    <button class="glass circle" id="share" aria-label="分享当前坐标" data-tip="复制坐标短链" data-key="L"><i data-i="share"></i></button>
-    <button class="glass circle" id="tags" aria-label="显示地标" aria-pressed="true" data-tip="显示/隐藏地标"><i data-i="pin"></i></button>
-    <button class="glass circle" id="help" aria-label="操作说明与快捷键" data-tip="快捷键与说明" data-key="?"><i data-i="help"></i></button>
-    <button class="glass circle" id="full" aria-label="全屏" data-tip="全屏切换"><i data-i="full"></i></button>
-  </div>
+  <details id="options" class="settings">
+    <summary aria-label="漫游设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><path d="M3 7h7m5 0h6M3 17h3m5 0h10"/><circle cx="12.5" cy="7" r="2.4"/><circle cx="8.5" cy="17" r="2.4"/></svg><span>设置</span></summary>
+    <section class="options-panel" aria-label="漫游设置">
+      <div class="menu-group"><h3>天气</h3>
+        <div class="weather-choices" role="group" aria-label="选择天气">
+          <button type="button" data-weather="clear" aria-pressed="true"><i data-i="sun"></i>晴天</button>
+          <button type="button" data-weather="rain" aria-pressed="false"><i data-i="rain"></i>下雨</button>
+          <button type="button" data-weather="snow" aria-pressed="false"><i data-i="snow"></i>下雪</button>
+        </div>
+        <h3 class="time-heading">时段</h3>
+        <div class="time-choices" role="group" aria-label="选择时段">
+          <button type="button" data-time="0" aria-pressed="true"><i data-i="sun"></i>白天</button>
+          <button type="button" data-time="1" aria-pressed="false"><i data-i="dusk"></i>黄昏</button>
+          <button type="button" data-time="2" aria-pressed="false"><i data-i="moon"></i>夜晚</button>
+          <button type="button" data-time="3" aria-pressed="false"><i data-i="auto"></i>跟随时间</button>
+        </div>
+      </div>
+      <div class="menu-group" id="walker-actions" hidden><h3>角色</h3><div class="menu-grid">
+        <button id="walker-view" title="F5 / V 切换视角">第三人称 · 背视</button><button id="skin-toggle" type="button" aria-haspopup="dialog">换装</button>
+        <button id="walker-jump" title="空格">跳跃</button><button id="walker-flight" title="双击空格" aria-pressed="false">起飞</button>
+        <button id="walker-up" hidden>上升</button><button id="walker-down" hidden>下降</button>
+      </div></div>
+      <div class="menu-group"><h3>校园功能</h3><div class="menu-grid">
+        <button id="audio" type="button" aria-pressed="false" title="B 开关校园声景"><i data-i="soundOff"></i><span>校园声景</span></button>
+        <button id="guestbook-btn" type="button" aria-haspopup="dialog" title="U 校友留言墙"><i data-i="wall"></i><span>留言墙</span></button>
+        <button id="assistant-btn" type="button" aria-haspopup="dialog" title="K 校园咨询台 · 小新"><i data-i="bot"></i><span>咨询台</span></button>
+        <button id="pomo-btn" type="button" title="P 19 班晚自习番茄钟"><i data-i="timer"></i><span>番茄钟</span></button>
+        <button id="share" type="button" title="L 复制当前坐标短链"><i data-i="share"></i><span>分享坐标</span></button>
+      </div></div>
+      <div class="menu-group"><h3>漫游</h3><div class="menu-grid">
+        <button id="tags" aria-pressed="true"><i data-i="pin"></i>地标</button>
+        <button id="play"><i data-i="play"></i><span>自动导览</span></button><button id="reset"><i data-i="home"></i>回到全景</button>
+        <button id="full"><i data-i="full"></i>全屏</button><button id="help" aria-haspopup="dialog"><i data-i="help"></i>操作说明</button>
+        <button id="campus-pack-open" type="button"><span>背包</span></button><button id="seat" hidden>坐下看看</button>
+      </div></div>
+    </section>
+  </details>
 </header>
 <div id="markers"></div>
 <div id="toast" role="status"></div>
 <div id="stream-status" class="glass" role="status" hidden></div>
-<section class="place">
-  <div class="eyebrow"><span id="count">01</span><em></em><span id="total">09</span></div>
-  <div class="which"><h2 id="title">校园全景</h2>
-    <button aria-label="上一站" id="prev" data-tip="上一站" data-key="["><i data-i="left"></i></button>
-    <button aria-label="下一站" id="next" data-tip="下一站" data-key="]"><i data-i="right"></i></button>
-  </div>
-  <div id="hint"></div>
-</section>
-<div class="action">
-  <button id="seat" class="glass" hidden>坐下看看</button>
-  <button id="pomo-btn" class="glass" hidden><i data-i="timer"></i><span>晚自习番茄钟</span><kbd class="key">P</kbd></button>
-  <button id="play"><i data-i="play"></i><span>自动导览</span></button>
-  <button id="reset" class="glass circle" title="回到初始视角" aria-label="回到初始视角" data-tip="回到全景"><i data-i="home"></i></button>
-</div>
+<section class="place" aria-label="当前位置"><h2 id="title">校园全景</h2></section>
 <aside id="pomodoro" class="glass" aria-label="晚自习番茄钟" hidden>
   <div class="pomo-top">
     <strong id="pomo-phase">晚自习 · 准备开始</strong>
@@ -63,7 +77,7 @@
   <div class="pomo-presets">
     <button type="button" data-pomo-min="25" aria-pressed="true">25分番茄</button>
     <button type="button" data-pomo-min="45" aria-pressed="false">45分自习</button>
-    <button type="button" id="pomo-night" title="切到晚自习灯光与虫鸣声景">晚自习氛围</button>
+    <button type="button" id="pomo-night" title="切到夜晚灯光与虫鸣声景">晚自习氛围</button>
   </div>
   <div class="pomo-actions">
     <button type="button" id="pomo-toggle">开始自习</button>
@@ -100,7 +114,6 @@
   <button id="hs-crouch-btn" class="glass" type="button" aria-pressed="false" hidden>蹲伏<kbd class="key">C</kbd></button>
   <button id="hs-whistle-btn" class="glass" type="button" hidden>挑衅口哨<kbd class="key">E</kbd></button>
 </div>
-<div id="walker-actions" hidden><button id="walker-view" class="glass" title="V / F5 切换视角" aria-label="切换步行视角">第三人称 · 背视<kbd class="key">V</kbd></button><button id="skin-toggle" class="glass" type="button" aria-haspopup="dialog">换装</button><button id="walker-jump" class="glass" title="Space 跳跃">跳跃<kbd class="key">Space</kbd></button><button id="walker-flight" class="glass" title="室外双击空格起飞或降落" aria-pressed="false">起飞<kbd class="key">2×Space</kbd></button><button id="walker-up" class="glass" hidden>上升<kbd class="key">Space</kbd></button><button id="walker-down" class="glass" hidden>下降<kbd class="key">Shift</kbd></button></div>
 <dialog id="guide">
   <form method="dialog"><button class="dialogClose" aria-label="关闭"><i data-i="close"></i></button></form>
   <h2>校园地图<button type="button" id="map-zoom" aria-pressed="false">放大地图</button></h2>
@@ -185,6 +198,7 @@
       </i>
       <span><strong>永雏塔菲</strong><small>双马尾 · 爱心护目镜</small></span>
     </button>
+    <button type="button" class="naiwa-choice" data-avatar-choice="naiwa" hidden><i aria-hidden="true"></i><span><strong>奶娃</strong><small>本机角色 · 可跑跳、飞行及坐下</small></span></button>
     <button type="button" data-skin-choice="summer"><i aria-hidden="true"></i><span><strong>蓝白夏装</strong><small>浅蓝拼白 · 短袖</small></span></button>
     <button type="button" data-skin-choice="winter"><i aria-hidden="true"></i><span><strong>红蓝冬装</strong><small>枣红外套 · 藏蓝长袖</small></span></button>
     <button type="button" data-skin-choice="classic"><i aria-hidden="true"></i><span><strong>经典史蒂夫</strong><small>青色上衣 · 紫蓝长裤</small></span></button>
@@ -269,36 +283,38 @@
   <h2>操作指南与快捷键</h2>
   <div class="keygrid">
     <div>
-      <h3>移动与视角</h3>
+      <h3>移动与场景交互</h3>
       <dl class="keys">
         <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>步行移动 / 航拍平移（含方向键）</dd></div>
         <div><dt><kbd>Shift</kbd></dt><dd>步行快走 / 飞行下降 / 航拍按住平移</dd></div>
-        <div><dt><kbd>Space</kbd></dt><dd>航拍↔步行切换 / 步行跳跃 / 飞行上升</dd></div>
-        <div><dt><kbd>2×Space</kbd></dt><dd>室外空地双击空格起飞或降落</dd></div>
+        <div><dt><kbd>Space</kbd></dt><dd>航拍↔步行 / 跳跃 / 室外双击起飞降落</dd></div>
         <div><dt><kbd>V</kbd> / <kbd>F5</kbd></dt><dd>切换第一人称、第三人称背视/正视</dd></div>
-        <div><dt><kbd>F</kbd></dt><dd>教室对准座位坐下 / 起身</dd></div>
-        <div><dt><kbd>Esc</kbd></dt><dd>放开锁定鼠标 / 恢复隐藏界面</dd></div>
+        <div><dt><kbd>F</kbd></dt><dd>开门、坐下/起身、小卖部购物、开/拖垃圾桶或开背包</dd></div>
+        <div><dt><kbd>I</kbd> / <kbd>1–9</kbd></dt><dd>打开背包 / 切换手持物品栏</dd></div>
+        <div><dt><kbd>R</kbd> / 左键</dt><dd>吃喝恢复饱食度 / 长按蓄力投掷垃圾</dd></div>
+        <div><dt><kbd>G</kbd></dt><dd>联机站近邀请或接受双人拥抱</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>放开锁定鼠标 / 拒绝拥抱 / 恢复界面</dd></div>
       </dl>
     </div>
     <div>
-      <h3>校园与快捷功能</h3>
+      <h3>校园功能与躲猫猫</h3>
       <dl class="keys">
         <div><dt><kbd>M</kbd></dt><dd>打开校园地图（点队友可一键传送）</dd></div>
-        <div><dt><kbd>C</kbd></dt><dd>直达高三（19）班</dd></div>
+        <div><dt><kbd>C</kbd></dt><dd>直达高三（19）班 / 躲猫猫中蹲伏</dd></div>
         <div><dt><kbd>[</kbd> / <kbd>]</kbd></dt><dd>切换上一站 / 下一站景点</dd></div>
-        <div><dt><kbd>N</kbd></dt><dd>切换时段（晴日 / 日落 / 晚自习 / 跟随时间）</dd></div>
+        <div><dt><kbd>N</kbd></dt><dd>切换时段（白天 / 黄昏 / 夜晚 / 跟随时间）</dd></div>
         <div><dt><kbd>B</kbd></dt><dd>开关校园声景（微风鸟鸣 / 晚自习虫鸣）</dd></div>
         <div><dt><kbd>P</kbd></dt><dd>打开或收起 19 班晚自习番茄钟</dd></div>
-        <div><dt><kbd>G</kbd></dt><dd>打开读报栏「校友留言墙」</dd></div>
+        <div><dt><kbd>U</kbd></dt><dd>打开读报栏「校友留言墙」</dd></div>
         <div><dt><kbd>K</kbd></dt><dd>打开「校园咨询台 · 小新」问答</dd></div>
-        <div><dt><kbd>L</kbd></dt><dd>复制当前坐标直达短链</dd></div>
-        <div><dt><kbd>T</kbd></dt><dd>联机房间公屏聊天</dd></div>
+        <div><dt><kbd>L</kbd> / <kbd>T</kbd></dt><dd>复制坐标短链 / 房间公屏聊天</dd></div>
+        <div><dt><kbd>Q</kbd> / <kbd>E</kbd></dt><dd>躲猫猫：巡查员手电 / 抓捕或躲藏者口哨</dd></div>
         <div><dt><kbd>H</kbd> / <kbd>?</kbd></dt><dd>隐藏界面（纯净截屏）/ 打开本说明</dd></div>
       </dl>
     </div>
   </div>
-  <p class="manual-tips"><strong>鼠标与触屏</strong>：航拍模式左键拖动旋转、滚轮缩放、右键平移、双击地面直接落地步行；步行模式点一下画面即可移动鼠标转头。手机与平板提供摇杆、滑动转头和屏幕按钮。<strong>躲猫猫模式</strong>：巡查员用 <kbd>Q</kbd> 开关手电、<kbd>E</kbd> 靠近抓捕；躲藏者用 <kbd>C</kbd> 蹲伏、<kbd>E</kbd> 吹口哨、<kbd>F</kbd> 教室入座。</p>
-  <p class="note">方块角色为自行绘制，与 Mojang 或 Microsoft 无关。根据三段航拍、地图及校园照片近似复原。19 班前墙和课桌参照实拍，桌椅数量与后墙为示意。另有一间红楼示意教室。其余建筑暂为外观模型。</p>
+  <p class="manual-tips"><strong>更多功能</strong>：右上角「设置」内可切换晴/雨/雪天气、开启校园空间广播电台、为入校大屏选择本地视频、切换角色换装。在「男生宿舍区小卖部」靠近货架按 <kbd>F</kbd> 选购零食饮料，新餐厅旁设有垃圾收集斗。</p>
+  <p class="note">方块角色为自行绘制，与 Mojang 或 Microsoft 无关。根据三段航拍、地图及校园照片近似复原。19 班前墙和课桌参照实拍，桌椅数量与后墙为示意。另有一间红楼示意教室及 1/2 号楼一楼示意教室。其余建筑暂为外观模型。</p>
 </dialog>
 <div id="loading"><div><h2>新野一高</h2><p>正在铺开校园地图…</p><div class="progress" aria-hidden="true"><span></span></div></div></div>
 <!--license-->

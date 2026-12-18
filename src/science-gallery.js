@@ -3,7 +3,7 @@ import {PI,v,canvasMap} from './kit.js';
 
 // Photos 35/40 and the 57.6 s aerial frame. Facing west across the plaza,
 // Tanwei is on the left (+Z), Zhili on the right (-Z), beside the library.
-export function scienceGallery(k,garden,trees,H){
+export function scienceGallery(k,garden,trees,H,useTanwei=false){
   const {box,panel,mark,block,line,cyl,label,orb,shadow}=k;
   const ivory=0xf5f3ed, coping=0xdad6cd, rail=0x6d7576, gold='#b38a41';
   const z=-164.7, span=26.6, pitch=span/6, roof=.14+4*H;
@@ -48,6 +48,7 @@ export function scienceGallery(k,garden,trees,H){
   // The square leaf relief and vertical lettering sit on the short east
   // walls. The glass-and-tile pattern is confined to the stairwell returns.
   for(const [center,name] of [[-143,'探微楼'],[-184,'致理楼']]){
+    if(useTanwei&&name==='探微楼')continue;
     const mid=center-1.24;
     box(-53.92,10.17,mid,.153,20.29,11.98,ivory);
     box(-53.811,.75,mid,.097,1.49,11.98,0x82888a);
@@ -74,6 +75,7 @@ export function scienceGallery(k,garden,trees,H){
     }
     block(-53.87,center-7.22,.66,2.4);
   }
+  if(!useTanwei){
   const mural=new T.MeshLambertMaterial({alphaTest:.4,map:canvasMap(512,768,c=>{
     c.textAlign='center';
     const word=(str,x,y,color,size)=>{
@@ -92,6 +94,7 @@ export function scienceGallery(k,garden,trees,H){
     }
   })});
   panel(-53.724,9.4,-144.6,8,11.1,PI/2,mural);
+  }
   for(const side of [-1,1]){
     const u=z+side*8.16;
     box(-55.85,.115,u,2.53,.195,9.45,0xb9b4a6,0,false);

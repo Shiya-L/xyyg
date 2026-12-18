@@ -2,6 +2,7 @@ import {furnish19} from './class19.js';
 import * as T from 'three';
 import { kit, canvasMap, v, PI } from './kit.js';
 import { getBakedTexture } from './baked.js';
+import detail from './assets/campus-classroom-detail-meshes.json' with {type:'json'};
 
 // Illustrative interior. The origin is the middle of the front wall at floor
 // level. Rows run along +X and the entrance corridor is on the negative Z side.
@@ -77,38 +78,106 @@ function text(c, str, x, y, size, color, align = 'left', font = 'KaiTi, STKaiti,
   c.fillText(str, x, y);
 }
 
-function board(c, w, h) {
-  const r = seeded(), chalk = '#efeeda', yellow = '#f6d67e';
-  const bg = c.createLinearGradient(0, 0, w, h);
-  bg.addColorStop(0, '#37665d'); bg.addColorStop(.45, '#245349'); bg.addColorStop(1, '#1f4b46');
-  c.fillStyle = bg; c.fillRect(0, 0, w, h);
-  for (let i = 0; i < 160; i++) {
-    c.fillStyle = '#d4e7d408'; c.fillRect(w * r(), h * r(), 30 + r() * 180, r() * 52);
+// Reused by all generic rooms. Nothing here is read from the photo/video:
+// only the subdued erase texture and the board/screen material contrast are references.
+let teachingDisplay;
+function chalkWing(c, w, h, practice) {
+  const r=seeded(), ash='#e5e9d9', header='#d7d2aa';
+  const bg=c.createLinearGradient(0,0,w,h);
+  bg.addColorStop(0,'#354d43'); bg.addColorStop(.53,'#2c463d'); bg.addColorStop(1,'#243c34');
+  c.fillStyle=bg; c.fillRect(0,0,w,h);
+  for(let i=0;i<58;i++){
+    c.save(); c.translate(w*r(),h*r()); c.rotate(.18*(r()-.5));
+    c.scale(23+r()*88,5+r()*17);
+    const wipe=c.createRadialGradient(0,0,0,0,0,1);
+    wipe.addColorStop(0,'rgba(224,230,203,.06)'); wipe.addColorStop(1,'rgba(224,230,203,0)');
+    c.fillStyle=wipe; c.fillRect(-1,-1,2,2); c.restore();
   }
-  text(c, '二次函数的图象与性质', 63, 66, 51, yellow);
-  text(c, 'y = x² − 2x − 3', 104, 160, 58, chalk);
-  text(c, '= (x − 1)² − 4', 149, 232, 58, chalk);
-  text(c, '对称轴    x = 1', 78, 336, 44, '#b9ddf6');
-  text(c, '顶点坐标  (1, −4)', 78, 417, 44, chalk);
-  c.lineWidth = 3; c.strokeStyle = chalk;
-  c.beginPath(); c.moveTo(654, 162); c.lineTo(1293, 162); c.lineTo(1278, 154);
-  c.moveTo(904, 466); c.lineTo(904, 31); c.lineTo(896, 46); c.stroke();
-  c.strokeStyle = yellow; c.beginPath();
-  for (let i = -134; i <= 334; i++) c.lineTo(904 + i, 386 - .0056 * (i - 100) ** 2);
-  c.stroke(); c.setLineDash([9, 7]); c.strokeStyle = '#ecd5cc';
-  c.beginPath(); c.moveTo(904, 386); c.lineTo(1004, 386); c.lineTo(1004, 41); c.stroke();
-  c.setLineDash([]);
-  for (const [s,x,y] of [['x',1300,166],['y',869,42],['O',868,191],['−1',752,190],
-    ['3',1215,194],['1',1018,192],['−4',848,388],['(1, −4)',1032,426]])
-    text(c, s, x, y, 32, chalk);
-  text(c, '随堂练习', 1420, 68, 52, yellow);
-  text(c, 'y = −x² + 4x + 5', 1420, 170, 49, chalk);
-  text(c, '①  求函数的最大值', 1420, 278, 43, chalk);
-  text(c, '②  写出它的单调区间', 1420, 374, 43, chalk);
-  for (let i = 0; i < 48000; i++) {
-    c.fillStyle = i % 3 ? '#204a4548' : '#ffffff18';
-    c.fillRect(w * r(), h * r(), r() * 3, 2);
+  const lines=practice?['随堂练习','y = −x² + 4x + 5','①  求函数的最大值','②  写出它的单调区间']:
+    ['二次函数的图象与性质','y = x² − 2x − 3','= (x − 1)² − 4','对称轴  x = 1','顶点坐标  (1, −4)'];
+  lines.forEach((line,i)=>text(c,line,48,84+i*63,i?37:43,i?ash:header));
+  if(practice){
+    c.lineWidth=2.5; c.strokeStyle='#d7d3b7';
+    c.beginPath(); c.moveTo(90,407); c.lineTo(448,407); c.moveTo(257,486); c.lineTo(257,320); c.stroke();
+    c.strokeStyle='#ebdb99'; c.beginPath();
+    for(let x=125;x<=407;x+=3){const y=356+.0048*(x-265)**2; if(x===125)c.moveTo(x,y);else c.lineTo(x,y);}
+    c.stroke();
   }
+  for(let i=0;i<3800;i++){
+    c.fillStyle=i%3?'#24413833':'#f0ecd71a'; c.fillRect(w*r(),h*r(),r()*2.7,1.75);
+  }
+}
+function genericTeachingDisplay() {
+  if(teachingDisplay)return teachingDisplay;
+  const wings=[false,true].map(practice=>new T.MeshBasicMaterial({
+    map:canvasMap(640,512,(c,w,h)=>chalkWing(c,w,h,practice))
+  }));
+  const screen=new T.MeshBasicMaterial({color:0x292e31});
+  screen.customProgramCacheKey=()=> 'teaching-display-soft-satin-v1';
+  // A subtle camera-responsive highlight. No extra light, environment cube map,
+  // reflection render pass, or animation state for the inactive classroom screen.
+  screen.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <common>',`
+      #include <common>
+      varying vec2 teachUv;
+      varying vec3 teachView;
+    `).replace('#include <project_vertex>',`
+      #include <project_vertex>
+      mat4 teachTransform=modelMatrix;
+      vec3 teachEye=cameraPosition-(teachTransform*vec4(position,1.0)).xyz;
+      teachView=vec3(dot(teachEye,normalize(-teachTransform[2].xyz)),
+        dot(teachEye,normalize(teachTransform[1].xyz)),dot(teachEye,normalize(teachTransform[0].xyz)));
+      teachUv=uv;
+    `);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`
+      #include <common>
+      varying vec2 teachUv;
+      varying vec3 teachView;
+    `).replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec2 teachAngle=clamp(teachView.xy/max(abs(teachView.z),1.3),vec2(-1.0),vec2(1.0));
+      float teachDx=teachUv.x-(.35-.20*teachAngle.x)+.22*(teachUv.y-.65);
+      float teachDy=teachUv.y-(.66-.11*teachAngle.y);
+      float teachGlare=exp(-24.0*teachDx*teachDx-6.0*teachDy*teachDy);
+      diffuseColor.rgb=diffuseColor.rgb*(.88+.25*teachUv.y)+vec3(.049,.057,.061)*teachGlare;
+    `);
+  };
+  // Four drawables shared in every room. The positions, normals, UVs and
+  // triangle indices come from the artist-editable Blender scene.
+  const materialByPart={
+    structure:new T.MeshBasicMaterial({vertexColors:true}),
+    chalkLeft:wings[0],chalkRight:wings[1],screen
+  };
+  const unpack=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
+  teachingDisplay=Object.entries(detail.parts).map(([name,src])=>{
+    const geo=new T.BufferGeometry();
+    const verts=Float32Array.from(new Int16Array(unpack(src.pos)),x=>x*detail.quantization);
+    const normals=Float32Array.from(new Int8Array(unpack(src.normal)),x=>x/127);
+    geo.setAttribute('position',new T.BufferAttribute(verts,3));
+    geo.setAttribute('normal',new T.BufferAttribute(normals,3));
+    geo.setIndex(new T.BufferAttribute(new Uint16Array(unpack(src.idx)),1));
+    if(src.uv)geo.setAttribute('uv',new T.BufferAttribute(new Uint16Array(unpack(src.uv)),2,true));
+    if(src.rgb){
+      const rgb=new Uint8Array(unpack(src.rgb)),colour=new T.Color(),out=new Float32Array(rgb.length);
+      for(let i=0;i<rgb.length;i+=3){
+        colour.setRGB(rgb[i]/255,rgb[i+1]/255,rgb[i+2]/255,T.SRGBColorSpace);
+        const light=.74+normals[i+1]*.21+normals[i]*.085+normals[i+2]*.055;
+        out[i]=colour.r*light;out[i+1]=colour.g*light;out[i+2]=colour.b*light;
+      }
+      geo.setAttribute('color',new T.BufferAttribute(out,3));
+    }
+    geo.computeBoundingSphere();
+    return {name,geo,mat:materialByPart[name]};
+  });
+  return teachingDisplay;
+}
+function mountGenericTeachingDisplay(group){
+  const local=new T.Group();
+  local.name='DETAIL_CLASS · Blender';
+  for(const {name,geo,mat} of genericTeachingDisplay()){
+    const mesh=new T.Mesh(geo,mat);mesh.name=name;local.add(mesh);
+  }
+  group.add(local);
 }
 
 function timetable(c, w, h) {
@@ -180,7 +249,7 @@ function shaded(geometry) {
   return geometry;
 }
 
-export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=[],seatRooms=[],useModel=false,onClock=null) {
+export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=[],seatRooms=[],useModel=false,realDoors=false,onClock=null) {
   useModel=!!(special&&useModel);
   const scale=depth/11.5, base=special?0xfffcf3:wallBase, edge=special?0xe6dbca:trim;
   const arrange=add=>seats(add,special);
@@ -319,6 +388,7 @@ export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=
     for (const dir of [-1,1]) {
       const x=center+dir*.86;
       plank(x,1.214,-5.651,.092,2.428,.21,special?0xff9833:0x9d6642);
+      if(realDoors)continue; // single moving Blender leaf replaces both fixed half leaves; keep jambs.
       plank(x,.62,leaf(-5.172),.065,1.18,.79,special?0xffa337:0xb77d4c);
       plank(x-dir*.036,.6,leaf(-5.172),.019,.96,.61,special?0xf49532:0xc48d57);
       for (const z of [-5.502,-4.842]) plank(x,1.795,leaf(z),.066,1.17,.133,special?0xffa337:0xb77d4c);
@@ -332,13 +402,8 @@ export function buildClassroom(scene, block, X, Z, depth, special, walkSurfaces=
 
   if(special) furnish19({k,useModel,box,plank,cyl,print,panel:k.panel,obstacle,walkSurface,arrange,rand,text,matte,shaded,wood,addSeat,blockSight,onClock});
   else {
-  // Front wall, sliding blackboard, chalk shelf and teacher's desk.
-  box(.26,1.82,0,.115,1.69,6.43,0x506765);
-  box(.321,1.82,0,.03,1.635,6.35,0xe3e6dd);
-  print(.339,1.82,0,6.25,1.55,PI/2,2048,512,board);
-  box(.34,1.023,0,.21,.044,6.46,0xc6d0c9);
-  plank(.37,1.071,.81,.105,.055,.19,0xc19362);
-  for (let i=0;i<5;i++) box(.38,1.053,.19+.102*i,.018,.017,.074,covers[i]);
+  // Native Blender accessory module, in the existing classroom's local axes.
+  mountGenericTeachingDisplay(group);
   print(.234,3.053,0,6.9,.508,PI/2,1792,144,(c,w,h)=>{
     c.fillStyle='#ba2d22';c.fillRect(0,0,w,h);
     text(c,'长风破浪会有时　直挂云帆济沧海',w/2,h/2+3,101,'#ffedb1','center');

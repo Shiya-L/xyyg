@@ -7,7 +7,14 @@ import {WebSocket, WebSocketServer} from 'ws';
 import {HIDE_DEFAULTS, normalizeHideOptions, zoneAt} from './src/hide-seek-zones.js';
 import {buildSystemPrompt, extractGoto, matchLocalFaq} from './src/assistant-knowledge.js';
 
+// Shared public protocol constants. The server owns requests, proximity and consent.
+const HUG_CAP='hug-v1',HUG_REACH=1.55,HUG_TTL=8000,HUG_DURATION=1850;
+const grounded=s=>!!s&&s[8]===1&&!s[9]&&!s[7]&&s[6]<0;
+const separation=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+const closeEnough=(a,b)=>grounded(a)&&grounded(b)&&Math.abs(a[1]-b[1])<=.70&&separation(a,b)<=HUG_REACH;
+
 const alphabet='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const skinNames=new Set(['classic','summer','winter']);
 const codePattern=/^[2-9A-HJ-NP-Z]{6}$/;
 const MIME={
   '.html':'text/html; charset=utf-8',
@@ -105,8 +112,8 @@ export function createCampusServer(options={}){
     assistantFetch=globalThis.fetch,
     assistantPerMin=Number(process.env.ASSISTANT_PER_MIN||6),
     assistantDailyCap=Number(process.env.ASSISTANT_DAILY_CAP||500),
-    guestbookIntervalMs=10000,hideSec=HIDE_DEFAULTS.hideSec,maxClients,maxRooms,maxPeers,
-    resumeMs,heartbeatMs,chatIntervalMs,syncHz}={...readSettings({}),...options};
+    guestbookIntervalMs=10000,hideSec=HIDE_DEFAULTS.hideSec,hugTtlMs=HUG_TTL,hugCooldownMs=2300,
+    maxClients,maxRooms,maxPeers,resumeMs,heartbeatMs,chatIntervalMs,syncHz}={...readSettings({}),...options};
   const rootDir=toFsPath(root);
   const assetsDir=resolve(rootDir,'assets');
   const knowledgePath=knowledgeFile?toFsPath(knowledgeFile):null;
@@ -260,7 +267,6 @@ export function createCampusServer(options={}){
     res.writeHead(200,headers);
     res.end(req.method==='HEAD'?undefined:body);
   }
-
   const rooms=new Map();
   let occupiedSlots=0;
   let closing=false;
@@ -686,11 +692,50 @@ export function createCampusServer(options={}){
     const seekerNames=online.filter(p=>chosenSeekers.has(p.id)).map(p=>p.name).join('、');
     fan(room,{type:'chat-notice',text:`第 ${g.round} 局躲猫猫开始！本局巡查员：${seekerNames}，躲藏者有 ${Math.round(hideSec)} 秒躲藏！`});
   }
+  const pendingHugs=new Map();
+  const hugNote=(p,why)=>{if(p?.socket)send(p.socket,{type:'hug-note',why})};
+  function endHug(invite,reason){
+    if(!invite)return;
+    clearTimeout(invite.timer);
+    pendingHugs.delete(invite.from.id);pendingHugs.delete(invite.to.id);
+    if(reason){hugNote(invite.from,reason);hugNote(invite.to,reason)}
+  }
+  function canMeet(a,b,now){
+    return a!==b&&a.hug&&b?.hug&&a.socket&&b.socket&&a.room===b.room&&
+      now-a.poseAt<20000&&now-b.poseAt<20000&&closeEnough(a.state,b.state);
+  }
+  function handleHug(me,msg,now){
+    if(!me.hug)return;
+    const room=rooms.get(me.room);if(!room)return;
+    if(room.mode==='hideseek'&&(room.game?.phase==='hiding'||room.game?.phase==='seeking')){hugNote(me,'unavailable');return}
+    const prior=pendingHugs.get(me.id);
+    if(msg.type==='hug-request'){
+      if(now-me.lastHug<hugCooldownMs){hugNote(me,'wait');return}
+      me.lastHug=now;
+      const to=[...room.players.values()].find(p=>p.id===msg.to);
+      if(!to||!canMeet(me,to,now)){hugNote(me,'unavailable');return}
+      if(prior||pendingHugs.has(to.id)||now<me.poseUntil||now<to.poseUntil){hugNote(me,'busy');return}
+      const ticket=randomUUID(),i={from:me,to,ticket,until:now+hugTtlMs};
+      i.timer=setTimeout(()=>endHug(i,'expired'),hugTtlMs);i.timer.unref();
+      pendingHugs.set(me.id,i);pendingHugs.set(to.id,i);
+      send(me.socket,{type:'hug-sent',to:to.id,ticket,ttl:hugTtlMs});
+      send(to.socket,{type:'hug-invite',from:me.id,ticket,ttl:hugTtlMs});
+      return;
+    }
+    if(!prior||prior.to!==me||msg.ticket!==prior.ticket){hugNote(me,'unavailable');return}
+    if(msg.type==='hug-decline'){endHug(prior,'declined');return}
+    if(now>=prior.until||!canMeet(prior.from,me,now)){endHug(prior,'unavailable');return}
+    endHug(prior);
+    prior.from.poseUntil=me.poseUntil=now+HUG_DURATION;
+    for(const p of room.players.values())if(p.hug&&p.socket)
+      send(p.socket,{type:'hug-start',a:prior.from.id,b:me.id});
+  }
   function leave(socket,code){
     const me=socket.player;if(!me)return;
     socket.player=null;
     const room=rooms.get(me.room);if(!room)return;
     me.socket=null;
+    endHug(pendingHugs.get(me.id),'left');
     fan(room,{type:'left',id:me.id});
     const hostChanged=ensureHost(room);
     if(room.mode==='hideseek'){
@@ -742,6 +787,8 @@ export function createCampusServer(options={}){
       if(!player?.resumable)return fail(socket,'重连已过期，请重新加入房间。');
       console.info('Player connection resumed');
       clearTimeout(player.expiry);
+      endHug(pendingHugs.get(player.id),'left');
+      player.poseAt=-Infinity;
       // A new connection can arrive before the old TCP connection times out.
       if(player.socket){
         player.socket.player=null;
@@ -753,10 +800,12 @@ export function createCampusServer(options={}){
       let slot=0;
       while(taken.has(slot))slot++;
       player={id:randomUUID(),token:randomUUID(),name,state:null,slot,room:room.code,
-        resumable:resumeMs>0&&message.resumable===true,lastChat:-Infinity,lastWhistle:-Infinity};
+        resumable:resumeMs>0&&message.resumable===true,lastChat:-Infinity,lastWhistle:-Infinity,lastHug:-Infinity,poseAt:-Infinity,poseUntil:0};
       room.players.set(player.token,player);
       occupiedSlots++;
     }
+    player.hug=Array.isArray(message.features)&&message.features.includes(HUG_CAP);
+    if(skinNames.has(message.skin))player.skin=message.skin;
     player.socket=socket;
     socket.player=player;
     const hostAssigned=ensureHost(room);
@@ -766,15 +815,16 @@ export function createCampusServer(options={}){
     const peers=[];
     for(const other of room.players.values()){
       if(other===player||!other.socket)continue;
-      const {id,name:peerName,state}=other;
-      peers.push({id,name:peerName,state:canSeePose(room,player.id,id)?state:null});
+      const {id,name:peerName,state,skin}=other;
+      peers.push({id,name:peerName,state:canSeePose(room,player.id,id)?state:null,skin,hug:!!other.hug});
     }
-    send(socket,{type:'joined',code:room.code,selfId:player.id,peers,slot:player.slot,maxPeers,resumeMs,heartbeatMs,syncHz,
+    send(socket,{type:'joined',id:player.id,selfId:player.id,features:[HUG_CAP],hugReach:HUG_REACH,hugDuration:HUG_DURATION,
+      code:room.code,peers,slot:player.slot,maxPeers,resumeMs,heartbeatMs,syncHz,
       mode:room.mode,hostId:room.hostId,options:room.options,game:gameSnapshot(room),
       token:player.resumable?player.token:undefined});
     for(const other of room.players.values()){
       if(other===player||!other.socket)continue;
-      send(other.socket,{type:'peer',id:player.id,name:player.name,state:canSeePose(room,other.id,player.id)?player.state:null});
+      send(other.socket,{type:'peer',id:player.id,name:player.name,state:canSeePose(room,other.id,player.id)?player.state:null,skin:player.skin,hug:player.hug});
     }
     if(room.mode==='hideseek'&&(hostAssigned||(room.game&&(room.game.phase==='hiding'||room.game.phase==='seeking')))){
       broadcastGameState(room);
@@ -808,6 +858,12 @@ export function createCampusServer(options={}){
         if(socket.player)return;
         joinRoom(socket,message);
         if(socket.player)clearTimeout(idle);
+      }else if(message.type==='skin'&&socket.player){
+        const me=socket.player;
+        if(!skinNames.has(message.skin)||me.skin===message.skin)return;
+        me.skin=message.skin;
+        const room=rooms.get(me.room);
+        if(room)fan(room,{type:'skin',id:me.id,skin:me.skin},socket);
       }else if(message.type==='chat'&&socket.player){
         const text=chatText(message.text);if(!text)return;
         const {room:code,name,id}=socket.player, room=rooms.get(code);
@@ -817,10 +873,12 @@ export function createCampusServer(options={}){
         if(now-socket.player.lastChat<chatIntervalMs){send(socket,{type:'chat-notice',text:'发得太快了，请稍等一下。'});return}
         socket.player.lastChat=now;
         if(room)fan(room,{type:'chat',name,text});
+      }else if(socket.player&&['hug-request','hug-accept','hug-decline'].includes(message.type)){
+        handleHug(socket.player,message,now);
       }else if(message.type==='pose'&&socket.player){
         if(++poses>syncHz)return;
         const state=pose(message.state);if(!state)return;
-        const me=socket.player;me.state=state;
+        const me=socket.player;me.state=state;me.poseAt=now;
         const room=rooms.get(me.room);if(!room)return;
         if(room.mode==='hideseek'&&room.game?.phase==='seeking'){
           const st=room.game.stats.get(me.id);
@@ -908,6 +966,7 @@ export function createCampusServer(options={}){
   heartbeat.unref();
   return {server, close(){
     closing=true;
+    for(const i of new Set(pendingHugs.values()))endHug(i);
     clearInterval(heartbeat);
     for(const room of rooms.values()){
       stopGameTimer(room);

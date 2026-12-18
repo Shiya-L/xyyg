@@ -3,11 +3,12 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import sharp from 'sharp';
 import {Scene} from 'three';
-import {northWall, halls, entryDisplay} from '../src/site-plan.js';
+import {northWall, halls, entryDisplay, entryRear, entryPlanting, entryGreenHedges} from '../src/site-plan.js';
+import {athletics, eastFence, besideAthletics} from '../src/field-access.js';
 import {mapFrame} from '../src/navigation.js';
 import {seed} from '../src/pavement.js';
 
-const BAKE_VERSION = 'v2-compact-webp';
+const BAKE_VERSION = 'v3-merged-main';
 const CACHE_DIR = resolve('.cache/build/textures');
 
 function shortHash(buf) {
@@ -490,7 +491,7 @@ async function bakeCampusMaps(plans) {
       }
       out.push(`<circle cx="${px}" cy="${pz}" r="9" fill="none" stroke="#fffbe0" stroke-width="1"/>`);
       rect(px, pz, 65, 1, '#fffbe0');
-      rect(-269.0, z + 5.5, 6, 27, '#667d78');
+      rect(athletics.standX - 1.4, z + 5.5, 6, 27, '#667d78');
     } else if (type === 'court') {
       rect(x, z, l, h, colors.court, 2);
       for (let i = 0; i < 6; i++) for (const s of [-1, 1]) {
@@ -513,14 +514,28 @@ async function bakeCampusMaps(plans) {
   }
   for (const x of [-156, -143, -51, 51, 169, 183, 265]) {
     for (let z = -47; z > -246; z -= 8) {
+      if (x === -156 && besideAthletics(z)) {
+        const plantedX = eastFence + 1.15;
+        if (z > -116 && z < -43 && !plans.some(p => p.kind === 'road' && Math.abs(plantedX - p.x) < p.w / 2 + 0.55 && Math.abs(z - p.z) < p.d / 2 + 1)) {
+          rect(plantedX, z, 1.85, 2.2, '#82a977', 0.92);
+        }
+        continue;
+      }
       if (plans.some(p => p.kind === 'road' && Math.abs(x - p.x) < p.w / 2 + 1 && Math.abs(z - p.z) < p.d / 2 + 1)) continue;
       rect(x, z, 4, 4, '#82a977', 2);
     }
   }
   rect(0, -162, 10, 8, '#b18d60', 1);
-  rect(0, -50, 14, 35, '#fff8e6');
-  const {notice, stones} = entryDisplay;
-  rect(17, -38.5, 22, 6.8, '#d5c0a9', 2);
+  rect(0, -53.825, 2 * entryDisplay.halfLane, 36.35, '#fff8e6');
+  const {notice, stones, sill, kerbStart, kerb} = entryDisplay;
+  const kerbPath = [`M ${kerbStart[0]} ${kerbStart[1]}`];
+  for (const [, b, p, end] of kerb) kerbPath.push(`C ${b[0]} ${b[1]} ${p[0]} ${p[1]} ${end[0]} ${end[1]}`);
+  for (const x of [kerb.at(-1)[3][0], 16, 12, 10.12, 8.43, sill.right]) kerbPath.push(`L ${x} ${entryRear(x)}`);
+  kerbPath.push(`L ${sill.right} ${sill.back}`, `L ${sill.left} ${sill.back}`, 'Z');
+  out.push(`<path d="${kerbPath.join(' ')}" fill="#dac9b6"/>`);
+  const {left: gx, right: gu, front: gf, back: gb} = entryDisplay.greenInset;
+  rect((gx + gu) / 2, (gf + gb) / 2, gu - gx, gf - gb, '#83a777');
+  for (const [x, z, pw, pd] of [...entryPlanting, ...entryGreenHedges]) rect(x, z, pw, pd, '#58805c', 0.1);
   for (const {x, z, yaw, width, depth} of [entryDisplay, {...notice, width: notice.step * 4, depth: 0.8}]) {
     const deg = (-yaw * 180) / Math.PI;
     out.push(`<g transform="translate(${x} ${z}) rotate(${deg.toFixed(3)})">`);
@@ -557,7 +572,7 @@ async function extractCampusLayout() {
     const {campus} = await import('../src/campus.js');
     const scene = new Scene();
     const dummy = () => new Scene();
-    const models = {gate: dummy(), main: dummy(), teaching: dummy(), sport: dummy(), classroom: dummy()};
+    const models = {gate: dummy(), main: dummy(), teaching: dummy(), sport: dummy(), classroom: dummy(), mainGate: dummy(), chongliPlinth: dummy(), classWings: dummy(), exteriorWindows: dummy(), fictionalPassage: dummy(), tanwei: dummy()};
     const world = campus(scene, dummy(), models);
     return {plans: world.plans, obstacles: world.obstacles};
   } finally {

@@ -1,7 +1,8 @@
-import {northWall,eastGate,halls,courtGate,entryDisplay} from './site-plan.js';
+import {northWall,eastGate,halls,courtGate,entryDisplay,entryRear,entryPlanting,entryGreenHedges} from './site-plan.js';
+import {athletics,athleticsShiftX,eastFence,besideAthletics} from './field-access.js';
 import {TEXTURES} from './asset-manifest.js';
 import {getBakedImage,loadBakedImage} from './baked.js';
-const PI=Math.PI;
+const PI=Math.PI, roadView=entryDisplay.guide;
 // All coordinates are in metres. Looking toward -Z faces the domed building
 // from the plaza. The real campus axis points a little east of map north.
 export const spots=[
@@ -13,7 +14,7 @@ export const spots=[
   {name:'图书馆',air:[-96,-221,32,.65,.24],walk:[-81,-201,.58,.32],pin:[-96,22,-226]},
   {name:'6、7号楼庭院',air:[-99,-80,73,1.51,.39],walk:[-55,-78,1.63,.14],pin:[-95,23,-62]},
   {name:'教室 · 示意',air:[-74,-61,30,2.93,.32],walk:[-69.55,-57.75,Math.PI/2,.02],indoor:true},
-  {name:'田径场',air:[-219,-106,172,-.49,.64],walk:[-153.5,-121,Math.PI/2,.018],pin:[-216,2,-96]},
+  {name:'田径场',air:[-219+athleticsShiftX,-106,172,-.49,.64],walk:[-153.5,-121,Math.PI/2,.018],pin:[-216+athleticsShiftX,2,-96]},
   {name:'藤架长廊',air:[102,-16,63,-.68,.48],walk:[76,-17,-Math.PI/2,.064],pin:[93,5,-17]},
   {name:'高三（19）班',air:[78,-99,60,2.8,.48],walk:[77.22,-99,-Math.PI/2,-.072],pin:[78,22,-99],indoor:true},
   {name:'崇学楼',air:[88,-98,65,-.98,.49],walk:[82.55,-88.18,0,.078],pin:[119,22,-99]},
@@ -25,21 +26,25 @@ export const spots=[
   {name:'千喜鹤新餐厅',air:[146,-29,16.5,3.05,.04],fov:65,targetHeight:7.7,walk:[145,-43,-2.91,.177],pin:[halls.modern.x,17,halls.modern.z]},
   {name:'篮球场',air:[-220,courtGate,87,1.22,.63],walk:[-158,courtGate,Math.PI/2,.008],pin:[-220,4,courtGate]},
   {name:'百年树人石',air:[59,-44,13,-.48,.135],walk:[54,-36,-.23,.06],pin:[59,3,-44],targetHeight:2},
-  {name:'入校大屏',air:[16.6,entryDisplay.z,20.4,.48,.28],walk:entryDisplay.walk,pin:[entryDisplay.x,entryDisplay.top,entryDisplay.z],targetHeight:4.34,fov:57},
+  {name:'入校大屏',air:[roadView.x,roadView.z,35,roadView.yaw,-roadView.pitch],
+    walk:entryDisplay.walk,pin:[entryDisplay.x,entryDisplay.top,entryDisplay.z],
+    galleryHeight:roadView.y,panBounds:[-3,28,-31,-12],photo:roadView},
   {name:'崇雅楼',air:[103,-184,69,-1.32,.56],walk:[45,-177,-1.07,.43],pin:[97,23,-184]},
   {name:'崇新楼',air:[103,-225,69,-1.38,.56],walk:[45,-216,-1.03,.43],pin:[97,23,-225]},
   {name:'东大门',air:[eastGate,1,48,-.28,.51],walk:[eastGate,14,0,.08],pin:[eastGate,4,1]},
   {name:'东侧生活区',air:[233,-123,174,-1.08,.87],walk:[176,-165,-1.45,.14],pin:[237,26,-161]},
+  {name:'男生宿舍区小卖部',air:[203.5,-172.15,18,.08,.25],walk:[203.5,-167.60,0,-.085],targetHeight:1.7},
 ];
 // Label anchors avoid stacking the class and gallery on the same building.
 const titles=[
   null,[0,6,'学校正门'],[0,-116,'中心广场'],[0,-202,'行政楼'],[109,-144,'3 崇文楼'],
-  [-96,-226,'图书馆'],[-105,-80,'红楼庭院'],[-66,-56,'教室'],[-218,-97,'田径场'],
+  [-96,-226,'图书馆'],[-105,-80,'红楼庭院'],[-66,-56,'教室'],[athletics.x-.5,-97,'田径场'],
   [91,-17,'藤架长廊'],[72,-99,'19班'],[123,-99,'2 崇学楼'],[0,-74,'孔子像'],
   [109,-58,'1 崇礼楼'],[-91,-164,'探微 · 致理'],[141,-79,'教学内院'],
   [halls.old.x,halls.old.z,'学生餐厅'],[halls.modern.x,halls.modern.z,'千喜鹤'],
   [-220,courtGate,'篮球场'],[58,-41,'百年树人'],[entryDisplay.x,entryDisplay.z,'入校大屏'],
-  [109,-184,'4 崇雅楼'],[109,-225,'5 崇新楼'],[eastGate,6,'东大门'],[225,-164,'生活区']
+  [109,-184,'4 崇雅楼'],[109,-225,'5 崇新楼'],[eastGate,6,'东大门'],[225,-164,'生活区'],
+  [203.5,-172.15,'男生宿舍区小卖部'],
 ];
 export const mapFrame={x:-305,z:-291,w:640,d:332};
 export function fromMap(u,v){
@@ -49,6 +54,8 @@ export const indexText=i=>String(i+1).padStart(2,'0');
 const shapes={
   air:'M2 9 12 3l10 6-10 6L2 9ZM3 14l9 5 9-5M3 18l9 5 9-5',
   walk:'M14 5a1.7 1.7 0 1 0-.01 0M6 12l1-4 5-1 3 5 4 1M12 7l-2 7 5 3 1 5M10 14l-1 4-4 3',
+  rain:'M4 14a4 4 0 0 1 1-7.9 6.3 6.3 0 0 1 11.8-1 4.7 4.7 0 1 1 .8 9.2M8 16l-1.2 3.2m6.4-3.2L11.5 21m6.5-5-1.2 3.2',
+  snow:'M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4.5 12 7l3-2.5m-6 15L12 17l3 2.5M4.5 10.5 7 9l-.3-3.5m10.6 13L17 15l2.5-1.5M4.5 13.5 7 15l-.3 3.5m10.6-13L17 9l2.5 1.5',
   sun:'M17 12a5 5 0 1 0-10 0 5 5 0 1 0 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5M19 5l-1.5 1.5m0 11L19 19M5 19l1.5-1.5',
   dusk:'M2 18h20M5 21h14M6 15a6 6 0 0 1 12 0M12 3v4M2 8l3 2M22 8l-3 2',
   moon:'M20 15A9 9 0 0 1 9 3a9.4 9.4 0 1 0 11 12Z',
@@ -109,7 +116,7 @@ export function maps(plans,small,large){
       c.strokeRect(px-32.5,pz-56,65,112);
       for(const sign of [-1,1])c.strokeRect(px-18,pz+56*sign,36,-sign*16);
       c.beginPath();c.arc(px,pz,9,0,Math.PI*2);c.stroke();
-      rect(px,pz,65,1,'#fffbe0');rect(-269.0,z+5.5,6,27,'#667d78');
+      rect(px,pz,65,1,'#fffbe0');rect(athletics.standX-1.4,z+5.5,6,27,'#667d78');
     }else if(type==='court'){
       rect(x,z,l,h,colors.court,2);
       for(let i=0;i<6;i++)for(const s of [-1,1]){
@@ -129,17 +136,30 @@ export function maps(plans,small,large){
   }
   for(const x of [-156,-143,-51,51,169,183,265]){
     for(let z=-47;z>-246;z-=8){
+      if(x===-156&&besideAthletics(z)){
+        const plantedX=eastFence+1.15;
+        if(z>-116&&z< -43&&!plans.some(p=>p.kind==='road'&&Math.abs(plantedX-p.x)<p.w/2+.55&&Math.abs(z-p.z)<p.d/2+1))
+          rect(plantedX,z,1.85,2.2,'#82a977',.92);
+        continue;
+      }
       if(plans.some(p=>p.kind==='road'&&Math.abs(x-p.x)<p.w/2+1&&Math.abs(z-p.z)<p.d/2+1))continue;
       rect(x,z,4,4,'#82a977',2);
     }
   }
   rect(0,-162,10,8,'#b18d60',1);
-  rect(0,-50,14,35,'#fff8e6');
-  // Keep the diagonal cases and the straight row of stones separate on the plan.
-  const {notice,stones}=entryDisplay;
-  rect(17,-38.5,22,6.8,'#d5c0a9',2);
+  rect(0,-53.825,2*entryDisplay.halfLane,36.35,'#fff8e6');
+  // Follow the actual entrance paving, instead of a single rectangular island.
+  const {notice,stones,sill,kerbStart,kerb}=entryDisplay;
+  c.beginPath();c.moveTo(...kerbStart);
+  for(const [,b,p,end] of kerb)c.bezierCurveTo(...b,...p,...end);
+  for(const x of [kerb.at(-1)[3][0],16,12,10.12,8.43,sill.right])c.lineTo(x,entryRear(x));
+  c.lineTo(sill.right,sill.back);c.lineTo(sill.left,sill.back);
+  c.closePath();c.fillStyle='#dac9b6';c.fill();
+  const {left:gx,right:gu,front:gf,back:gb}=entryDisplay.greenInset;
+  rect((gx+gu)/2,(gf+gb)/2,gu-gx,gf-gb,'#83a777');
+  for(const [x,z,w,d] of [...entryPlanting,...entryGreenHedges])rect(x,z,w,d,'#58805c',.1);
   for(const {x,z,yaw,width,depth} of [entryDisplay,
-    {...notice,width:notice.step*4,depth:.8}]){
+    {...notice,width:notice.step*4,depth:.53}]){
     c.save();c.translate(x,z);c.rotate(-yaw);
     rect(0,0,width,depth,'#594e47');c.restore();
   }

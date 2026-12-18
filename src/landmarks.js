@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {PI,v,canvasMap} from './kit.js';
+import {sageFlowers} from './sage-flowers.js';
 import gateBlocks from './assets/main-gate.bounds.json' with {type:'json'};
 
 export function entrance(k,model=null,pendingGate=false){
@@ -198,23 +199,7 @@ export function sage(k){
     oval(s*.113,4.593,.60,.174,.098,.127,light,-s*.288);
     for(let i=0;i<4;i++)oval(s*.056,4.526+i*.037,.72,.106,.025,.029,light,-s*.188);
   }
-  const fruit=[0xcb592b,0xe9a035,0xa93d2c,0xdda653,0xc36039,0xa7ac55];
-  for(const j of [0,1]){
-    const y=j?2.137:1.81,d=j?.622:.918;
-    for(let i=-7;i<=7;i++){
-      const x=i*(j?.141:.169),r=.054+.023*Math.abs(Math.sin(12+i*3));
-      if(j&&Math.abs(i)<4)continue;
-      if(i===-6||i===4){
-        cyl(x,y+.129,z+d,.046,.258,0xe6eadb);
-        cyl(x,y+.144,z+d,.047,.081,j?0x85ac61:0x43898e);
-        cyl(x,y+.271,z+d,.031,.036,0xe5e0c6);
-      }else{
-        orb(x,y+r,z+d,r,fruit[(i+9+j)%6]);cyl(x,y+r*2,z+d,.005,.029,0x54422c);
-        if(j&&i%2)orb(x-.034,y+2*r+.035,z+d-.02,.054,0xcc562d);
-      }
-      if(!j&&i%2)box(x,y-.047,z+1.047,.125,.128,.005,i%3?0xfffbd6:0xf0dd65);
-    }
-  }
+  sageFlowers(k,z);
 }
 
 export function courtyard(k,tree,walk,grass,redModel=false){
@@ -274,13 +259,6 @@ export function courtyard(k,tree,walk,grass,redModel=false){
     block(x,z,co*3.7+si*.2,co*.2+si*3.7);
     shadow(x,z,co*5+si*1.6,co*1.6+si*5);
   }
-  for(const [x,z] of [[62,-74],[87.4,-88.9],[94.42,-109.4],[52.18,-92],...(redModel?[]:[[-51,-91]])]){
-    box(x,.56,z,.521,.959,.518,0x227059);
-    box(x,1.053,z,.579,.087,.579,0x258563);
-    box(x,1.111,z,.217,.063,.086,0x275b46);
-    block(x,z,.54,.54);
-  }
-  if(redModel)block(-53.48,-90.59,.54,.54,1.59);
   // The long shelter is between Chongxue and Chongwen (00:15), on the
   // window side of Chongxue. The southern gallery stays open.
   box(74,2.616,-107.55,32,.12,3.212,0xb5c1c2);

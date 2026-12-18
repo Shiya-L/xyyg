@@ -1,9 +1,17 @@
+import {fitClassroomWings,groundBays} from './classroom-wings.js';
+import {makeStockClassroomFinish} from './classroom-finish.js';
+import {mountFictionalPassage} from './fictional-court-passage.js';
 import {diningHalls} from './dining.js';
+import {withBlenderWindows} from './exterior-window-skin.js';
 import * as T from 'three';
 import {PI, v, canvasMap, rand} from './kit.js';
 import {buildClassroom} from './classroom.js';
 import {teachingFacades} from './teaching-court.js';
 import {scienceGallery} from './science-gallery.js';
+import {chongxinSite} from './chongxin-site.js';
+import {buildChongxinBase} from './chongxin-building.js';
+import {chongxinRamp} from './chongxin-ramp.js';
+import {TANWEI_CUT,tanweiCore,tanweiPorch,clipTanweiWingBox} from './tanwei-site.js';
 
 const porcelain=0xf3f5f4,cement=0xb8b6ae, red=0xcf6449, white=0xfbfaf2;
 const H=3.88;
@@ -44,6 +52,8 @@ function glass(kind,variant){
 }
 
 export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[],onClock=null){
+  const hasExterior=models.exteriorWindows||(models.pending?.exteriorWindows?{userData:{}}:null);
+  k=withBlenderWindows(k,hasExterior);
   const {scene,box,slab,panel,mark,block,cyl,orb,line,shadow,label}=k;
   const windows=Array.from({length:6},(_,i)=>glass('class',i));
   const windowAt=(x,y,z,w,h,a=0,lit=true)=>{
@@ -60,7 +70,9 @@ export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[],
     }
     for(let i=0;i<w;i++){c.fillStyle='#67adaa';c.fillRect(i,h-18+13*Math.sin(i/32),1,32)}
   })});
-  const teaching=teachingFacades(k,H,poster,models.chongliPlinth);
+  const fitted=fitClassroomWings(k,seatRooms,models.classWings,models.classroom);
+  const classroomFinish=fitted?makeStockClassroomFinish():null;
+  const teaching=teachingFacades(k,H,poster,models.chongliPlinth,fitted,mountFictionalPassage(k,models.fictionalPassage));
   // Local x follows the wing. The two wings beside the southern court
   // have their galleries on +Z and share a separate facade layout.
   function wing(x,z,len,d,floors,style='ivory',name='',rot=0){
@@ -71,32 +83,133 @@ export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[],
     const paint=redWall?red:style==='tan'?0xe2bc79:porcelain;
     const roof=redWall?0xd5d1c4:0x77797b, h=floors*H+.14;
     const a=Math.cos(rot),b=Math.sin(rot);
-    const X=(u,t)=>x+u*a+t*b, Z=(u,t)=>z-u*b+t*a;
-    const B=(u,y,t,w,h,d,c,cast=true)=>box(X(u,t),y,Z(u,t),w,h,d,c,rot,cast);
-    const lock=(u,t,w,l)=>block(X(u,t),Z(u,t),Math.abs(a*w)+Math.abs(b*l),Math.abs(a*l)+Math.abs(b*w));
+    const chongxin=name==='崇新楼'&&rot===0&&x===109&&z===-225;
+    // User-confirmed same building: the surveyed north return is the
+    // outside window wall; classroom doors open onto the SOUTH gallery.
+    // Reflect only the original generic repeated wings for number 5. The
+    // registered northwest stone base and the west public portal do not move.
+    // The visible three door bays to the right are the short 4/5 west
+    // connector, not No. 4's main wing. Face those doors into its courtyard
+    // as confirmed by the user's street-side correction.
+    const chongxinReturn=x===70&&z===-205&&rot===PI/2&&len===29&&d===5.4&&floors===4;
+    const enclosedStreet=chongxin||chongxinReturn;
+    const side=t=>enclosedStreet?-t:t;
+    const X=(u,t)=>x+u*a+side(t)*b, Z=(u,t)=>z-u*b+side(t)*a;
+    const tanwei=!!(models.tanwei||models.pending?.tanwei) && style==='science' && z===-143 && x===-96;
+    const crop=chongxinSite.cutX-x, clipFloor=chongxinSite.ceiling;
+    const rawBox=(u,y,t,w,h,d,c,cast=true,surface)=>box(X(u,t),y,Z(u,t),w,h,d,c,rot,cast,surface);
+    const B=(u,y,t,w,hi,d,c,cast=true)=>{
+      const slice=tanwei?clipTanweiWingBox(x,z,u,y,t,w,hi,d):[u,w];
+      if(!slice)return;
+      const min=slice[0]-slice[1]/2,max=slice[0]+slice[1]/2,lo=y-hi/2,top=y+hi/2;
+      if(!chongxin||side(t)-d/2>5.941||lo>=clipFloor-.001||min>=crop-.0001){
+        rawBox(slice[0],y,t,slice[1],hi,d,c,cast);
+        return;
+      }
+      // Remove the generic wrong orientation at ground level only. Keep the
+      // upper geometry exact, and trim long shared components on their site seam.
+      if(top>clipFloor+.001)rawBox((min+Math.min(crop,max))*.5,(top+clipFloor)*.5,t,Math.min(crop,max)-min,top-clipFloor,d,c,cast);
+      if(max>crop+.001)rawBox((crop+max)*.5,y,t,max-crop,hi,d,c,cast);
+    };
+    const lock=(u,t,w,l)=>{
+      if(chongxin&&u-w/2<crop&&side(t)-l/2<=5.941){
+        const r=u+w/2;
+        if(r<=crop)return;
+        u=(crop+r)*.5;w=r-crop;
+      }
+      block(X(u,t),Z(u,t),Math.abs(a*w)+Math.abs(b*l),Math.abs(a*l)+Math.abs(b*w));
+    };
     const gallery=style!=='office' && style!=='tan';
     const half=d/2, rear=-half-(gallery?2.4:0),m=(half+rear)*.5*(southGallery?-1:1), depth=half-rear;
+    const n=Math.round(len/4.65), gap=len/n;
+    const recess=.30;
+    const isDoor=(i,j)=>i%3===1||(j===0&&i%7===3);
+    const inside=(u,v,y,top)=>rawBox((u+v)/2,(y+top)/2,recess/2,v-u,top-y,d-recess,paint);
+    // Build a gallery-facing masonry skin with actual jamb openings. Closed
+    // leaves are set behind this face. Their interiors beyond the door are
+    // not documented and stay solid; we don't invent accessible classrooms.
+    const gallerySkin=()=>{
+      for(let j=0;j<floors;j++){
+        const base=j===0?0:.14+H*j,threshold=.14+H*j,top=(j===floors-1?h:threshold+H);
+        const u0=chongxin&&j===0?crop:-len/2,u1=len/2;
+        const wall=(l,r,low,high)=>{
+          if(r-l>.001&&high-low>.001)rawBox((l+r)*.5,(low+high)*.5,-half+recess*.5,r-l,high-low,recess,paint);
+        };
+        wall(u0,u1,base,threshold);
+        wall(u0,u1,threshold+2.72,top);
+        let next=u0;
+        for(let i=0;i<n;i++){
+          if(!isDoor(i,j))continue;
+          const u=(i+.5)*gap-len/2, l=u-.81,r=u+.81;
+          if(l<=u0+.03||r>=u1-.03)continue;
+          wall(next,l,threshold,threshold+2.72);next=r;
+        }
+        wall(next,u1,threshold,threshold+2.72);
+      }
+    };
     mark(X(0,m),Z(0,m),Math.abs(len*a)+Math.abs(depth*b),Math.abs(len*b)+Math.abs(depth*a),redWall?'red':'building');
     shadow(x,z,Math.abs(a)*len*1.35+Math.abs(b)*d*2.2,Math.abs(a)*d*2.2+Math.abs(b)*len*1.35);
-    if(classroom){
+    if(southGallery&&fitted){
+      // Carve exactly four bays from the old solid plinth. Preserve upper floors,
+      // west and east end service masses and all of the existing gallery itself.
+      let last=x-len/2;
+      for(const center of groundBays(z)){
+        const left=center-6;
+        if(left>last+.001){
+          // Apply the same finish to the existing solid panel between rooms only.
+          if(last>x-len/2+.001)rawBox((last+left)/2-x,H/2,0,left-last,H,d,paint,true,classroomFinish);
+          else B((last+left)/2-x,H/2,0,left-last,H,d,paint);
+          lock((last+left)/2-x,0,left-last,d);
+        }
+        last=center+6;
+      }
+      const end=x+len/2;
+      if(end>last+.001){B((end+last)/2-x,H/2,0,end-last,H,d,paint);lock((end+last)/2-x,0,end-last,d)}
+      B(0,(h+H)/2,0,len,h-H,d,paint);
+      if(special){
+        const roomGroup=buildClassroom(scene,block,start,z,d,true,k.walkSurfaces,seatRooms,!!(models.classroom||models.pending?.classroom),true,onClock);
+        classroomGroups.push({group:roomGroup,special:true,x0:start-20,x1:start+32,z0:z-24,z1:z+24});
+      }
+    }else if(classroom){
       for(const [l,r] of [[x-len*.5,start],[start+12,x+len*.5]]){
         B((l+r)/2-x,H/2,0,r-l,H,d,paint);lock((l+r)/2-x,0,r-l,d);
       }
       B(0,(h+H)/2,0,len,h-H,d,paint);
-      const roomGroup=buildClassroom(scene,block,start,z,d,special,k.walkSurfaces,seatRooms,!!(models.classroom||models.pending?.classroom),special?onClock:null);
+      const roomGroup=buildClassroom(scene,block,start,z,d,special,k.walkSurfaces,seatRooms,!!(models.classroom||models.pending?.classroom),fitted,special?onClock:null);
       classroomGroups.push({group:roomGroup,special,x0:start-20,x1:start+32,z0:z-24,z1:z+24});
+    }else if(tanwei){
+      tanweiCore((...b)=>rawBox(...b,paint),lock,x,len,h);
+      tanweiPorch(k);
+    }else if(chongxin){
+      inside(-len/2,len/2,clipFloor,h);
+      inside(crop,len/2,0,clipFloor);
+      gallerySkin();
+      lock((crop+len/2)*.5,0,len/2-crop,d);
+      const {west,north,south,cutX,ceiling,porchStart,sill}=chongxinSite;
+      buildChongxinBase(k,{west,north,width:south-north,returnLength:cutX-west,
+        porchStart:porchStart-north,capY:ceiling,threshold:sill});
+      chongxinRamp(k);
+    }else if(chongxinReturn){
+      inside(-len/2,len/2,0,h);
+      gallerySkin();
+      lock(0,0,len,d);
     }else {B(0,h/2,0,len,h,d,paint);lock(0,0,len,d)}
     B(0,classroom ? .079 : .115,m,len+.3,.12,depth+.36,cement);
     for(const s of [-1,1]){
       B(s*(len/2-.18),h+.45,m,.36,.94,depth,paint);
       B(0,h+.45,m+s*(depth/2-.16),len,.94,.32,paint);
     }
-    B(0,h+.04,m,len-.38,.12,depth-.42,roof,false);
+    if(tanwei){
+      // Keep the original roof behind the newly modelled open gallery,
+      // not across the photographed recess.
+      const west=x-len/2+.19, east=x+len/2-.19;
+      rawBox((west+TANWEI_CUT)/2-x,h+.04,m,TANWEI_CUT-west,.12,depth-.42,roof,false);
+      rawBox((east+TANWEI_CUT)/2-x,h+.04,-3.08,east-TANWEI_CUT,.12,10.2,roof,false);
+    }else B(0,h+.04,m,len-.38,.12,depth-.42,roof,false);
     if(southGallery){
       teaching.wing(z,name,floors,start);
       return;
     }
-    const n=Math.round(len/4.65), gap=len/n;
     if(redWall){
       // Low gray masonry plinth below the terracotta. Keep the classroom opening clear.
       for(const s of [-1,1]){
@@ -138,16 +251,28 @@ export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[],
         const y=.14+H*j;
         if(!j&&classroom&&X(u,0)>start-gap*.42&&X(u,0)<start+12+gap*.42)continue;
         for(const s of [-1,1]){
-          const t=s*(half+.026), door=(s<0&&i%3===1)||(j===0&&i%7===3);
+          const t=s*(half+.026),specialDoor=j===0&&i%7===3;
+          const door=(s<0&&i%3===1)||(specialDoor&&(!enclosedStreet||s<0));
           const W=door?1.62:gap*.74;
+          if(tanwei&&s>0&&X(u,0)>TANWEI_CUT){
+            // Preserve deterministic glazing variation in unchanged buildings.
+            rand();
+            continue;
+          }
+          if(chongxin&&j===0&&s>0&&X(u,0)-W*.5<chongxinSite.cutX){
+            if(!(door&&gallery&&s<0&&!redWall))rand();
+            continue;
+          }
           if(door&&gallery&&s<0&&!redWall){
-            B(u,y+1.36,t,W,2.72,.12,0x995f3d);
-            B(u,y+1.85,t-.07,1.31,1,.03,0x3e525b,false);
-            B(u,y+1.36,t-.1,.072,2.72,.07,0xb98158,false);
+            if(chongxin&&j===0&&u-W*.5<crop+.03)continue;
+            const td=enclosedStreet?t+.249:t;
+            B(u,y+1.36,td,W,2.72,.12,0x995f3d);
+            B(u,y+1.85,td-.07,1.31,1,.03,0x3e525b,false);
+            B(u,y+1.36,td-.1,.072,2.72,.07,0xb98158,false);
             continue;
           }
           B(u,y+(door?1.4:1.96),t,W+.24,door?2.8:2.46,.1,door?0x81796b:0xc8c4b9,false);
-          windowAt(X(u,t+s*.075),y+(door?1.4:1.96),Z(u,t+s*.075),W,door?2.67:2.25,rot+(s<0?PI:0));
+          windowAt(X(u,t+s*.075),y+(door?1.4:1.96),Z(u,t+s*.075),W,door?2.67:2.25,rot+(side(s)<0?PI:0));
           if(redWall&&!door&&j>0){
             B(u,y+.79,t+s*.15,W+.36,.13,.31,0xebe5dd,false);
             for(let g=1;g<=9;g++)B(u+W*(g/10-.5),y+1.86,t+s*.126,.031,2.11,.04,0xb6c4c3,false);
@@ -202,7 +327,10 @@ export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[],
       for(let s of [-1,1]){
         B(s*len*.5,y+.06,m,.13,.2,depth,redWall?0xf3dbbe:0xded5cf,false);
         const mu=half*.16;
-        if(style!=='science'||s<0)windowAt(X(s*(len/2+.09),mu),y+2.2,Z(s*(len/2+.09),mu),.92,1.12,rot+s*PI/2);
+        if(style!=='science'||s<0){
+          if(chongxin&&j===0&&s<0)rand();
+          else windowAt(X(s*(len/2+.09),mu),y+2.2,Z(s*(len/2+.09),mu),.92,1.12,rot+s*PI/2);
+        }
         if(gallery){
           B(s*(len*.5-.24),y+1.94,rear+.18,.48,H,.48,paint);
           if(j>0)B(s*(len*.5-.05),y+1,rear+1.2,.13,.12,2.5,0x454c55);
@@ -237,6 +365,7 @@ export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[],
     if(gallery&&(redWall||name.startsWith('崇'))){
       const ceiling=H-.21;
       B(0,.165,rear+1.22,len-.48,.026,2.29,0xdedbd1,false);
+      if(chongxin)k.walkSurfaces.push([x,Z(0,rear+1.22),len-.50,2.27,.178]);
       for(let i=0;i<n;i++){
         const u=(i+.5)*gap-len/2;
         B(u,.18,rear+1.22,.021,.009,2.28,0xbdb8a9,false);
@@ -268,10 +397,14 @@ export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[],
         label(X(u,t-.10),1.485,Z(u,t-.10),.247,.06,rot+PI,'意见箱','#b5342a','',false);
       }
     }
+    if(chongxinReturn){
+      // This connector's inward east gallery retains the full old floor.
+      k.walkSurfaces.push([X(0,rear+1.22),Z(0,rear+1.22),2.27,len-.5,.175]);
+    }
     if(name){
       const sign=-len/2-.15;
       label(X(sign,-3.8),h-2.25,Z(sign,-3.8),2.1,6.32,rot-PI/2,name,'#5b3d21','',true);
-      panel(X(sign,-2.33),8.39,Z(sign,-2.33),5.7,7.7,rot-PI/2,poster);
+      if(!chongxin)panel(X(sign,-2.33),8.39,Z(sign,-2.33),5.7,7.7,rot-PI/2,poster);
     }
   }
 
@@ -388,7 +521,7 @@ export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[],
       else {
         block(-109,z,58,11.5,20.65);
         block(-61,z,14,11.5,20.65);
-        const redRoom=buildClassroom(scene,block,-80,z,11.5,false,k.walkSurfaces,seatRooms);
+        const redRoom=buildClassroom(scene,block,-80,z,11.5,false,k.walkSurfaces,seatRooms,false,fitted);
         classroomGroups.push({group:redRoom,special:false,x0:-100,x1:-48,z0:z-24,z1:z+24});
       }
       for(let i=z===-99?3:0;i<=18;i++)block(-137.7+i*83.4/18,z+8.05,.53,.56,20.6);
@@ -462,7 +595,7 @@ export function buildings(k,garden,seatRooms,trees,models={},classroomGroups=[],
   }
   wing(-96,-143,84,12,5,'science');
   wing(-96,-184,84,12,5,'science');
-  scienceGallery(k,garden,trees,H);
+  scienceGallery(k,garden,trees,H,!!(models.tanwei||models.pending?.tanwei));
   wing(-96,-226,84,14,5,'office');
   const glazed=new T.MeshLambertMaterial({map:canvasMap(384,180,(c,w,h)=>{
     const gradient=c.createLinearGradient(0,0,0,h);gradient.addColorStop(0,'#294d93');gradient.addColorStop(1,'#2258a1');
