@@ -437,7 +437,7 @@ export function createCampusItems({scene,camera,canvas,world,models={},skydiveDi
   if(bins.some(b=>Math.hypot(x-b.root.position.x,z-b.root.position.z)<.49))return true;
   return solids.some(([p,w,d])=>Math.abs(x-p.x)<w+.13&&Math.abs(z-p.z)<d+.13);
  }
- if(skydiveDisplay){pack.select(HOTBAR_SLOTS-1);pack.store(SKYDIVE_ITEM);pack.select(0);refreshHand();}
+ if(skydiveDisplay){pack.select(2);pack.store(SKYDIVE_ITEM);pack.select(0);refreshHand();}
  sync();return {interact,begin,swing,release,cancel,tick,paint,blocks,key,openInventory,
  scrollSlot(dir){
    if(!isActive(state())||towing||ui.active)return false;

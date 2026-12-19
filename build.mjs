@@ -19,12 +19,12 @@ if(localSkydive&&(privateNpc||publicPreview||process.argv.includes('--serve')))t
 const localSkydiveModule={name:'local-skydive-display',setup(builder){
   builder.onResolve({filter:/^virtual:skydive-icon$/},()=>({path:'icon',namespace:'skydive-icon'}));
   builder.onLoad({filter:/.*/,namespace:'skydive-icon'},async()=>{
-    if(!localSkydive)return {contents:'export default null',loader:'js'};
+    if(privateNpc)return {contents:'export default null',loader:'js'};
     return {contents:await readFile(new URL('./output/Skydive/claw-icon.png',import.meta.url)),loader:'dataurl'};
   });
   builder.onResolve({filter:/^virtual:skydive-display$/},()=>({path:'skydive',namespace:'skydive-display'}));
   builder.onLoad({filter:/.*/,namespace:'skydive-display'},async()=>{
-    if(!localSkydive)return {contents:'export default null',loader:'js'};
+    if(privateNpc)return {contents:'export default null',loader:'js'};
     const mesh=await readFile(new URL('./output/Skydive/claw-display.glb',import.meta.url));
     return {contents:gzipSync(mesh,{level:9}),loader:'binary'};
   });
