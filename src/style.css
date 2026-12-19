@@ -285,6 +285,7 @@ dialog p{font-size:13px;color:#516461;line-height:1.85}
 #campus-pack .pack-slot b,#campus-hotbar b{right:5px;color:#4a3d2a;background:#f0e0bf;border-radius:4px;padding:2px 3px;top:2px}
 #campus-pack .pack-illustration,#campus-hotbar .pack-illustration{display:inline-grid;place-items:center;width:35px;height:33px;pointer-events:none;filter:drop-shadow(0 1px 1px #50432c30)}
 #campus-pack .pack-illustration svg,#campus-hotbar .pack-illustration svg{width:100%;height:100%}
+#campus-pack .pack-skydive-icon img,#campus-hotbar .pack-skydive-icon img{display:block;width:100%;height:100%;object-fit:contain;animation:none}
 #campus-pack .pack-equipped{margin:8px 0 7px;color:#5a4932;font-weight:700;font-size:12px}
 #campus-pack .pack-bag-actions,#campus-pack .pack-filters,#campus-pack .pack-mobile-tabs{display:flex;gap:5px;align-items:center}
 #campus-pack .pack-bag-actions button,#campus-pack .pack-filters button,#campus-pack .pack-mobile-tabs button{min-height:31px;padding:3px 9px;color:#4b3b27;background:#eee2c9;border:1px solid #c9b693;border-radius:7px;font-size:12px;font-weight:600;white-space:nowrap}

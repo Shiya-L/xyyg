@@ -12,7 +12,8 @@ export const ITEMS=Object.freeze({
  ...GROCERIES, ...GROCERY_WASTE,
  wrapper:{name:'空包装',icon:'◆',tone:'orange',max:8},
  bottle:{name:'空瓶',icon:'◇',tone:'sky',max:8},
- trinket:{name:'霓虹积木玩具',icon:'✦',tone:'rose',max:1}
+ trinket:{name:'霓虹积木玩具',icon:'✦',tone:'rose',max:1},
+ skydiveDisplay:{name:'绿宝石 · 展示道具',icon:'◇',tone:'sky',category:'collectible',max:1}
 });
 export const HOTBAR_SLOTS=9,BACKPACK_SLOTS=27,INVENTORY_SLOTS=HOTBAR_SLOTS+BACKPACK_SLOTS;
 export function createInventory(){

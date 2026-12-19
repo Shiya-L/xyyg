@@ -3,6 +3,8 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import armBytes from './assets/first-person-right-arm.glb';
 import {sampleConsumePose,createConsumeParticles} from './first-person-consume-pose.js';
 import {consumeReach} from './consume-world-pose.js';
+import {SKYDIVE_ITEM} from './skydive-display.js';
+import {emeraldHands} from './emerald-hands.js';
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const ZERO=[0,0,0];
@@ -32,7 +34,7 @@ function originalTint(source){
   }
   return [best,bestS];
 }
-export function createFirstPersonHands(renderer,canvas,native){
+export function createFirstPersonHands(renderer,canvas,native,avatars){
   if(!native)return {ready:false,draw(){}};
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.018,6);
   const hand=new T.Group(),contact=new T.Group(),mount=new T.Group(),effectRoot=new T.Group();
@@ -110,19 +112,24 @@ export function createFirstPersonHands(renderer,canvas,native){
     if(canvas.dataset.firstHandPhase!==phase)canvas.dataset.firstHandPhase=phase;
     if(canvas.dataset.firstHandParticles!==particles)canvas.dataset.firstHandParticles=particles;
   }
-  function draw(frame,{aspect=1,skin='classic',moving=0,phase=0,reduced=false}={}){
+  const emerald=avatars?emeraldHands(scene,native,avatars):null;
+  function draw(frame,{aspect=1,skin='classic',character='steve',reduced=false}={}){
     if(!frame){
       setData('','','');
       particles.reset();
       return;
     }
-    const {kind:item,form,consumePhase,make}=frame;
+    const {kind:item,form,consumePhase,inspection=0,make}=frame;
     wardrobe(skin);swap(item,make);
     if(aspect!==camera.aspect){camera.aspect=aspect;camera.updateProjectionMatrix();}
-    const t=consumePhase,p=sampleConsumePose(form,t,reduced);
+    const t=consumePhase;
+    const look=item===SKYDIVE_ITEM;
+    if(emerald)emerald.rig.visible=look;
+    hand.visible=!look;
+    const p=look?{offset:ZERO,rotation:ZERO}:sampleConsumePose(form,t,reduced);
     const [dx,dy,dz]=p.offset,[rx,ry,rz]=p.rotation;
     const halfY=.665*Math.tan(camera.fov*Math.PI/360),halfX=halfY*aspect;
-    const portrait=aspect<1,bob=reduced?0:Math.min(1,moving);
+    const portrait=aspect<1;
     // Bring the block sleeve inside the lower-right corner at both widest
     // and narrow portrait ratios, instead of cropping to a giant flat fist.
     const armScale=T.MathUtils.clamp(.57+(aspect-.51)*.158,.55,.755);
@@ -130,12 +137,15 @@ export function createFirstPersonHands(renderer,canvas,native){
     hand.rotation.set(.155+rx,-(portrait?.416:.369)+ry,-.265+rz,'YXZ');
     // Grip follows a screen-local curve independently of shoulder swivel.
     // Use aspect-relative sideways movement to avoid cropping on phones.
-    aim.set(halfX*(item ? (portrait?.48:.54) : (portrait?.43:.50))+dx*Math.min(1,aspect*1.14)+Math.sin(phase)*bob*.013,
-      -halfY*(item ? .565 : .61)+dy+Math.cos(phase*2)*bob*.009,-.665+dz);
-    relative.copy(native.anchor).multiplyScalar(armScale).applyQuaternion(hand.quaternion);
+    aim.set(halfX*(item ? (portrait?.48:.54) : (portrait?.43:.50))+dx*Math.min(1,aspect*1.14),
+      -halfY*(item ? .565 : .61)+dy,-.665+dz);
+    relative.copy(native.anchor).multiply(hand.scale).applyQuaternion(hand.quaternion);
     hand.position.copy(aim).sub(relative);
     let visibleParticles=0;
-    if(object){
+    if(object&&look){
+      emerald.pose(object,aspect,inspection,frame.drawPhase??1,reduced,character,frame.attack);
+      particles.reset();
+    }else if(object){
       itemScale=Math.min(portrait ? .80 : .96,(portrait ? halfX*.80 : halfX*.61)/Math.max(.025,itemSize.x));
       mount.rotation.set(...(p.itemRotation||ZERO),'YXZ');
       object.scale.setScalar(itemScale);
@@ -177,7 +187,7 @@ export function createFirstPersonHands(renderer,canvas,native){
       mount.rotation.set(0,0,0);
       particles.reset();
     }
-    setData(item?(form==='supply'?'supply':form==='drink'?'drink':'food'):'empty',item,t>0?(form==='drink'?'drink':'eat'):'',t,visibleParticles);
+    setData(item?(look?'display':form==='supply'?'supply':form==='drink'?'drink':'food'):'empty',item,t>0?(form==='drink'?'drink':'eat'):'',t,visibleParticles);
     // Render after weather and the world. Reset depth only for this next
     // independent draw: do not clear color, change the world camera, or
     // retain a renderer setting for any subsequent world frame.

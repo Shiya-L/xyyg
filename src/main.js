@@ -7,6 +7,7 @@ import {loadRadioHorn,mountRadioSpeakers} from './campus-radio-speakers.js';
 import * as T from 'three';
 import {createEntryScreenVideo} from './entry-screen-video.js';
 import {createCampusItems} from './interact-items.js';
+import {loadSkydiveDisplay} from './skydive-display.js';
 import {loadFirstPersonArm,createFirstPersonHands} from './first-person-hand.js';
 import {pickClassDoor,updateClassDoors} from './class-door-control.js';
 import {v,PI} from './kit.js';
@@ -46,8 +47,8 @@ async function start(){
   document.querySelectorAll('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i));
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(47,1,.35,2100);
-  const [gate,models,tafi,naiwa,nativeArm,radioHorn,redBrickMap]=await Promise.all([loadMainGate(),loadCampusModels(),loadTafi(scene),loadNaiwa(scene),loadFirstPersonArm(),loadRadioHorn(),loadExteriorBrickMap(brickSwatch,brickNormal)]);
-  const firstHands=createFirstPersonHands(renderer,canvas,nativeArm);
+  const [gate,models,tafi,naiwa,nativeArm,radioHorn,redBrickMap,skydiveDisplay]=await Promise.all([loadMainGate(),loadCampusModels(),loadTafi(scene),loadNaiwa(scene),loadFirstPersonArm(),loadRadioHorn(),loadExteriorBrickMap(brickSwatch,brickNormal),loadSkydiveDisplay()]);
+  const firstHands=createFirstPersonHands(renderer,canvas,nativeArm,skydiveDisplay?{tafi,naiwa}:null);
   const nonCampus=new Set(scene.children);
   const world=campus(scene,gate,models,redBrickMap);
   const radios=mountRadioSpeakers(scene,radioHorn,world);
@@ -803,7 +804,7 @@ async function start(){
   stick.onlostpointercapture=stopStick;
   const entryVideo=createEntryScreenVideo({scene,camera,maxTextureSize:renderer.capabilities.maxTextureSize,invalidate:()=>{dirty=true},notify:toast});
   entryVideo.mountSettings(document.querySelector('#options .options-panel'));
-  const campusItems=createCampusItems({scene,camera,world,models,canvas,toast,invalidate:()=>{dirty=true},pickDoor:pickClassDoor,
+  const campusItems=createCampusItems({scene,camera,world,models,canvas,toast,skydiveDisplay,invalidate:()=>{dirty=true},pickDoor:pickClassDoor,
     onModal(){releaseLook();keys.clear();stopStick();touchLift=0;lastSpace=-Infinity;cancel();},
     onModalClose(){keys.clear();canvas.focus({preventScroll:true});},
     state:()=>({walker,avatar,ground:ground(),fly:freeFly||landing,seated:!!seated,dialog:isDialog()||options.open,look:mouseLocked()||hoverLook,tour,moving:stepGain>.06})});
@@ -817,13 +818,12 @@ async function start(){
     if(e.code==='KeyE'&&!e.target.closest?.('input,textarea,select,[contenteditable]')){
       if(e.repeat)return;
       // E is contextual: stand first, then aimed items/doors, then a seat.
-      // With no nearby target, E opens the inventory (I still opens it directly).
       if(seated){seatView();e.preventDefault();return;}
       if(campusItems.interact()){e.preventDefault();return;}
       if(targetSeat()){seatView();e.preventDefault();return;}
-      if(campusItems.openInventory()){e.preventDefault();return;}
     }
-    if(!e.repeat&&e.code==='KeyR'&&campusItems.begin(true)){e.preventDefault();return}
+    if(!e.repeat&&e.code==='KeyF'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.target.closest?.('input,textarea,select,[contenteditable]')&&campusItems.swing()){e.preventDefault();return}
+    if(!e.repeat&&e.code==='KeyR'&&!e.target.closest?.('input,textarea,select,[contenteditable]')&&campusItems.begin(true)){e.preventDefault();return}
     if(e.code==='Escape')multiplayer.declineHug();
     if(e.code==='KeyG'&&!e.repeat&&!e.target.closest?.('input,textarea,[contenteditable]')&&multiplayer.pressHug(multiplayerPose())){
       e.preventDefault();return;
@@ -930,12 +930,12 @@ async function start(){
     const wetFrame=weather!=='clear'&&!document.hidden&&!isDialog()&&skies.visible&&now-lastPaint>=(reduce?100:1000/30);
     if(dirty||animate||settlingCamera||wetFrame){
       positionCamera();if(review)applyReview(camera,review);entryVideo.tickVisibility();
-      const handFrame=campusItems.paint(firstHands.ready&&!review&&avatar===steve&&cameraViews[activeViewIndex()]==='first');
+      const handFrame=campusItems.paint(firstHands.ready&&!review&&cameraViews[activeViewIndex()]==='first',avatar===tafi?'tafi':avatar===naiwa?'naiwa':'steve');
       updateSeatUI();world.wave(now*.001);light.dome.position.copy(camera.position);
       const wet=skies.update(camera,now,renderer.getPixelRatio(),innerHeight);
       if(canvas.dataset.precipitation!==wet)canvas.dataset.precipitation=wet;
       renderer.render(scene,camera);
-      firstHands.draw(handFrame,{aspect:camera.aspect,skin:selectedSkin,moving:stepGain,phase:stride,reduced:reduce});
+      firstHands.draw(handFrame,{aspect:camera.aspect,skin:selectedSkin,character:avatar===tafi?'tafi':avatar===naiwa?'naiwa':'steve',reduced:reduce});
       if(dirty){map();project()}
       lastPaint=now;dirty=false;
       if(!ready){

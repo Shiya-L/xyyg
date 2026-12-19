@@ -14,6 +14,21 @@ const embeddedModels={name:'embedded-models',setup(builder){
 const privateNpc=process.argv.includes('--private-npc');
 const publicPreview=process.argv.includes('--check-public');
 const localNaiwa=process.argv.includes('--local-naiwa');
+const localSkydive=process.argv.includes('--local-skydive-prop');
+if(localSkydive&&(privateNpc||publicPreview||process.argv.includes('--serve')))throw Error('Skydive 展示道具只用于本机离线版。');
+const localSkydiveModule={name:'local-skydive-display',setup(builder){
+  builder.onResolve({filter:/^virtual:skydive-icon$/},()=>({path:'icon',namespace:'skydive-icon'}));
+  builder.onLoad({filter:/.*/,namespace:'skydive-icon'},async()=>{
+    if(!localSkydive)return {contents:'export default null',loader:'js'};
+    return {contents:await readFile(new URL('./output/Skydive/claw-icon.png',import.meta.url)),loader:'dataurl'};
+  });
+  builder.onResolve({filter:/^virtual:skydive-display$/},()=>({path:'skydive',namespace:'skydive-display'}));
+  builder.onLoad({filter:/.*/,namespace:'skydive-display'},async()=>{
+    if(!localSkydive)return {contents:'export default null',loader:'js'};
+    const mesh=await readFile(new URL('./output/Skydive/claw-display.glb',import.meta.url));
+    return {contents:gzipSync(mesh,{level:9}),loader:'binary'};
+  });
+}};
 if(localNaiwa&&(privateNpc||publicPreview||process.argv.includes('--serve')))throw Error('奶娃角色版仅供本机离线使用，请单独构建。');
 const localNaiwaModule={name:'local-player-naiwa',setup(builder){
   builder.onResolve({filter:/^virtual:naiwa-local-avatar$/},()=>({path:'naiwa',namespace:'local-naiwa'}));
@@ -33,7 +48,7 @@ const privatePersonModule={name:'local-class19-person',setup(builder){
     return {contents:gzipSync(portrait,{level:9}),loader:'binary'};
   });
 }};
-const result = await build({entryPoints:['src/main.js'],plugins:[embeddedModels,privatePersonModule,localNaiwaModule],loader:{'.png':'dataurl'},bundle:true,minify:true,write:false,format:'iife',target:['es2020'],legalComments:'inline'});
+const result = await build({entryPoints:['src/main.js'],plugins:[embeddedModels,privatePersonModule,localNaiwaModule,localSkydiveModule],loader:{'.png':'dataurl'},bundle:true,minify:true,write:false,format:'iife',target:['es2020'],legalComments:'inline'});
 const css=await readFile('src/style.css','utf8');
 const license='<!--\n'+(await readFile('node_modules/three/LICENSE','utf8'))+'\n-->';
 const html = (await readFile('src/shell.html','utf8'))
@@ -46,6 +61,9 @@ const size=(Buffer.byteLength(html)/1024).toFixed()+' KiB';
 if(privateNpc){
   await writeFile('成品/19班白衣人物本机预览.html',html);
   console.log('19班白衣人物本机预览.html',size);
+}else if(localSkydive){
+  await writeFile('成品/新野一高·校园漫游.html',html);
+  console.log('新野一高·校园漫游.html（本机展示道具）',size);
 }else if(localNaiwa){
   await writeFile('成品/新野一高·奶娃可玩版.html',html);
   console.log('新野一高·奶娃可玩版.html',size);
