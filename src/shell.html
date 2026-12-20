@@ -48,7 +48,7 @@
         <button id="walker-up" hidden>上升</button><button id="walker-down" hidden>下降</button>
       </div></div>
       <div class="menu-group"><h3>校园功能</h3><div class="menu-grid">
-        <button id="audio" type="button" aria-pressed="false" title="B 开关校园声景"><i data-i="soundOff"></i><span>校园声景</span></button>
+        <button id="audio" type="button" aria-pressed="false" title="O 开关校园声景"><i data-i="soundOff"></i><span>校园声景</span></button>
         <button id="guestbook-btn" type="button" aria-haspopup="dialog" title="U 校友留言墙"><i data-i="wall"></i><span>留言墙</span></button>
         <button id="assistant-btn" type="button" aria-haspopup="dialog" title="K 校园咨询台 · 小新"><i data-i="bot"></i><span>咨询台</span></button>
         <button id="pomo-btn" type="button" title="P 19 班晚自习番茄钟"><i data-i="timer"></i><span>番茄钟</span></button>
@@ -58,7 +58,7 @@
         <button id="tags" aria-pressed="true"><i data-i="pin"></i>地标</button>
         <button id="play"><i data-i="play"></i><span>自动导览</span></button><button id="reset"><i data-i="home"></i>回到全景</button>
         <button id="full"><i data-i="full"></i>全屏</button><button id="help" aria-haspopup="dialog"><i data-i="help"></i>操作说明</button>
-        <button type="button" id="facade-study-open" aria-haspopup="dialog">建筑样片</button><button id="campus-pack-open" type="button"><span>背包</span></button><button id="seat" hidden>坐下看看</button>
+        <button type="button" id="facade-study-open" aria-haspopup="dialog">建筑样片</button><button id="campus-pack-open" type="button" title="B 打开背包"><span>背包</span></button><button id="seat" hidden>坐下看看</button>
       </div></div>
     </section>
   </details>
@@ -359,9 +359,9 @@
         <div><dt><kbd>Shift</kbd></dt><dd>步行快走 / 对局中消耗体力冲刺 / 飞行下降</dd></div>
         <div><dt><kbd>Space</kbd></dt><dd>航拍↔步行 / 跳跃 / 室外双击起飞降落</dd></div>
         <div><dt><kbd>V</kbd> / <kbd>F5</kbd></dt><dd>切人称视角（围地博弈中切 50° 战术/第三人称）</dd></div>
-        <div><dt><kbd>F</kbd></dt><dd>开门、坐下/起身、小卖部购物、开/拖垃圾桶或开背包</dd></div>
-        <div><dt><kbd>I</kbd> / <kbd>1–9</kbd></dt><dd>打开背包 / 切换手持物品栏</dd></div>
-        <div><dt><kbd>R</kbd> / 左键</dt><dd>吃喝恢复饱食度 / 长按蓄力投掷垃圾</dd></div>
+        <div><dt><kbd>F</kbd></dt><dd>开门、坐下/起身、小卖部、垃圾桶、手持绿宝石挥动或开背包</dd></div>
+        <div><dt><kbd>B</kbd> / <kbd>1–9</kbd></dt><dd>打开背包 / 切换手持栏（3 号格含绿宝石展示道具）</dd></div>
+        <div><dt><kbd>R</kbd> / 左键</dt><dd>吃喝 / 蓄力投掷垃圾 / 检视绿宝石（左键挥动）</dd></div>
         <div><dt><kbd>G</kbd></dt><dd>联机站近邀请或接受双人拥抱</dd></div>
         <div><dt><kbd>Esc</kbd></dt><dd>放开锁定鼠标 / 拒绝拥抱 / 恢复界面</dd></div>
       </dl>
@@ -373,7 +373,7 @@
         <div><dt><kbd>C</kbd></dt><dd>直达高三（19）班 / 躲猫猫中蹲伏</dd></div>
         <div><dt><kbd>[</kbd> / <kbd>]</kbd></dt><dd>切换上一站 / 下一站景点</dd></div>
         <div><dt><kbd>N</kbd></dt><dd>切换时段（白天 / 黄昏 / 夜晚 / 跟随时间）</dd></div>
-        <div><dt><kbd>B</kbd></dt><dd>开关校园声景（微风鸟鸣 / 晚自习虫鸣）</dd></div>
+        <div><dt><kbd>O</kbd></dt><dd>开关校园声景（微风鸟鸣 / 晚自习虫鸣）</dd></div>
         <div><dt><kbd>P</kbd></dt><dd>打开或收起 19 班晚自习番茄钟</dd></div>
         <div><dt><kbd>U</kbd></dt><dd>打开读报栏「校友留言墙」</dd></div>
         <div><dt><kbd>K</kbd></dt><dd>打开「校园咨询台 · 小新」问答</dd></div>
@@ -383,7 +383,7 @@
       </dl>
     </div>
   </div>
-  <p class="manual-tips"><strong>更多功能</strong>：右上角「设置」内可切换晴/雨/雪天气、开启校园空间广播电台、为入校大屏选择本地视频、切换角色换装。在「男生宿舍区小卖部」靠近货架按 <kbd>F</kbd> 选购零食饮料，新餐厅旁设有垃圾收集斗。</p>
+  <p class="manual-tips"><strong>更多功能</strong>：右上角「设置」内可切换晴/雨/雪天气、开启校园空间广播电台、为入校大屏选择本地视频（可选开启随距离渐弱的原声）、切换角色换装。在「男生宿舍区小卖部」靠近货架按 <kbd>F</kbd> 选购零食饮料，新餐厅旁设有垃圾收集斗。</p>
   <p class="note">方块角色为自行绘制，与 Mojang 或 Microsoft 无关。根据三段航拍、地图及校园照片近似复原。19 班前墙和课桌参照实拍，桌椅数量与后墙为示意。另有一间红楼示意教室及 1/2 号楼一楼示意教室。其余建筑暂为外观模型。</p>
 </dialog>
 <div id="loading"><div><h2>新野一高</h2><p>正在铺开校园地图…</p><div class="progress" aria-hidden="true"><span></span></div></div></div>

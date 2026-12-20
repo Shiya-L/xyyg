@@ -8,7 +8,7 @@ import {athletics, eastFence, besideAthletics} from '../src/field-access.js';
 import {mapFrame} from '../src/navigation.js';
 import {seed} from '../src/pavement.js';
 
-const BAKE_VERSION = 'v4-merged-9c7e011';
+const BAKE_VERSION = 'v5-merged-cb95d7c';
 const CACHE_DIR = resolve('.cache/build/textures');
 
 function shortHash(buf) {
@@ -594,6 +594,7 @@ async function computeSourceHash() {
     'src/sports.js',
     'blender/exterior-polish/clay-albedo.png',
     'blender/exterior-polish/clay-normal.png',
+    'output/Skydive/claw-icon.png',
   ];
   const h = createHash('sha256').update(BAKE_VERSION);
   for (const f of files) {
@@ -627,7 +628,7 @@ export async function buildTextures(distAssetsDir) {
   }
 
   const {plans, obstacles} = await extractCampusLayout();
-  const [stoneField, leafMap, ground, courtyardInset, footAo, maps, floor19Model, floor19Legacy, floorRoom, clayAlbedo, clayNormal] = await Promise.all([
+  const [stoneField, leafMap, ground, courtyardInset, footAo, maps, floor19Model, floor19Legacy, floorRoom, clayAlbedo, clayNormal, skydiveIcon] = await Promise.all([
     bakeStoneField(),
     bakeLeafMap(),
     bakeGroundTextures(),
@@ -639,6 +640,7 @@ export async function buildTextures(distAssetsDir) {
     bakeClassroomFloor(false, false),
     sharp(resolve('blender/exterior-polish/clay-albedo.png')).webp({quality: 84, effort: 6}).toBuffer(),
     sharp(resolve('blender/exterior-polish/clay-normal.png')).webp({quality: 90, effort: 6}).toBuffer(),
+    sharp(resolve('output/Skydive/claw-icon.png')).webp({quality: 90, effort: 6}).toBuffer(),
   ]);
 
   const buffers = {
@@ -653,6 +655,7 @@ export async function buildTextures(distAssetsDir) {
     'floor-room': floorRoom,
     'clay-albedo': clayAlbedo,
     'clay-normal': clayNormal,
+    'skydive-icon': skydiveIcon,
   };
 
   const manifest = {};

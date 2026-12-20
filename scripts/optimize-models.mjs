@@ -33,6 +33,7 @@ export const MODEL_SPECS = [
   {id: 'facade-study', src: 'blender/exterior-facade-study/facade-study-runtime.glb', weld: true, ao: false},
   {id: 'fp-right-arm', src: 'src/assets/first-person-right-arm.glb', weld: false, ao: false, keepLeaves: true},
   {id: 'campus-pa-horn', src: 'src/assets/campus-pa-horn.glb', weld: false, ao: false, keepLeaves: true},
+  {id: 'skydive-display', src: 'output/Skydive/claw-display.glb', weld: false, ao: false, keepLeaves: true},
   {id: 'tafi-v7', src: 'src/assets/tafi/tafi-v7.glb', weld: false, ao: false, skinned: true},
 ];
 

@@ -9,12 +9,13 @@ import meshData from './assets/campus-item-meshes.json';
 import {ITEMS,HOTBAR_SLOTS,createInventory,createDiscovery} from './campus-inventory.js';
 import {createPackUI} from './campus-pack-ui.js';
 import {createVitals} from './campus-vitals.js';
+import {SKYDIVE_ITEM,LOOK_TIME} from './skydive-display.js';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), clamp=T.MathUtils.clamp;
 const form=k=>ITEMS[k]?.form||k;
 const food=k=>form(k)==='snack'||form(k)==='drink';
 const supply=k=>form(k)==='supply';
 const names=Object.fromEntries(Object.entries(ITEMS).map(([k,d])=>[k,d.name]));
-function library(){
+function library(skydiveDisplay){
   const mats=new Map(),assets={};
   for(const source of [meshData,groceryMeshes,restockMeshes])for(const [name,parts] of Object.entries(source.groups)){
     const g=new T.Group();
@@ -32,7 +33,10 @@ function library(){
    g.traverse(m=>{if(m.isMesh){m.material=m.material.clone();m.material.color.lerp(new T.Color(d.tint),.66);}});
    assets[k]=g;
   }
-  return k=>{const g=assets[k].clone();g.name='一高·'+k;return g;};
+  if(skydiveDisplay)assets[SKYDIVE_ITEM]=skydiveDisplay;
+  const make=k=>{const g=assets[k].clone();g.name='一高·'+k;return g;};
+  make.setAsset=(k,obj)=>{assets[k]=obj;};
+  return make;
 }
 // These are gameplay props, not a survey of real bin positions. Stay on open paving alongside the named stops.
 export const ITEM_SITES=[
@@ -45,12 +49,12 @@ export const ITEM_SITES=[
  {name:'教学区二',bin:[87.4,-88.9]},
  {name:'教学区三',bin:[94.42,-109.4]},
  {name:'教学区四',bin:[52.18,-92]}];
-export function createCampusItems({scene,camera,canvas,world,models={},state,toast,invalidate,pickDoor=()=>null,onModal=()=>{},onModalClose=()=>{}}){
- const make=library(),owner=new T.Group();owner.name='校园生活 · Blender 道具';scene.add(owner);
+export function createCampusItems({scene,camera,canvas,world,models={},skydiveDisplay=null,state,toast,invalidate,pickDoor=()=>null,onModal=()=>{},onModalClose=()=>{}}){
+ const make=library(skydiveDisplay),owner=new T.Group();owner.name='校园生活 · Blender 道具';scene.add(owner);
  const solids=[],pickables=[],bins=[],shops=[],loose=[],docks=[],thrown=[],helper=V(),eye=V(),rc=new T.Raycaster();
  let held=null,target=null,towing=null,charge=null,consume=0,eaten=0,scored=0,emptied=0,manualDirty=true,touchId=null;
  const perf=()=>performance.now(),pack=createInventory(),discovery=createDiscovery();
- let toyFX=0, inspectFX=0, charm=null;
+ let toyFX=0, inspectFX=0, displayFX=0, attackFX=0, drawPhase=1, charm=null;
  const ui=createPackUI({pack,onSelect:switchSlot,onPurchase:purchase,onChange:refreshHand,onExit:()=>{onModalClose();sync();}});
  const health=document.createElement('div');health.id='campus-vitals';health.hidden=true;health.setAttribute('aria-label','角色健康与饱食');
  const badges=[
@@ -116,7 +120,8 @@ export function createCampusItems({scene,camera,canvas,world,models={},state,toa
  }
  function refreshHand(){
   const kind=pack.kind();
-  if((held?.kind||null)!==kind){stage.clear();charm=null;toyFX=inspectFX=0;
+  if((held?.kind||null)!==kind){stage.clear();charm=null;toyFX=inspectFX=displayFX=attackFX=0;
+   drawPhase=kind===SKYDIVE_ITEM?0:1;
    if(kind){held={kind,obj:add(kind,V(),stage)};if(kind==='trinket')charm=add('toyCharm',V(0,-.073,-.157),held.obj);}
    else held=null;
   }
@@ -124,7 +129,7 @@ export function createCampusItems({scene,camera,canvas,world,models={},state,toa
  }
  function switchSlot(i,flash=true){
   if(towing||!Number.isInteger(i)||i<0||i>=HOTBAR_SLOTS)return false;
-  cancel();consume=toyFX=inspectFX=0;pack.select(i);refreshHand();if(flash)ui.flash();return true;
+  cancel();consume=toyFX=inspectFX=displayFX=attackFX=0;pack.select(i);refreshHand();if(flash)ui.flash();return true;
  }
  function acquire(kind){
   const i=pack.store(kind);if(i<0){toast('背包满了');return false;}
@@ -143,10 +148,10 @@ export function createCampusItems({scene,camera,canvas,world,models={},state,toa
  }
  function key(e,blocked){
   if(e.isComposing||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.defaultPrevented||e.target.closest?.('input,textarea,select,[contenteditable]')){discovery.reset();return false;}
-  if(e.repeat)return ui.active&&(e.code==='KeyI'||e.code==='KeyF');
+  if(e.repeat)return ui.active&&(e.code==='KeyB'||e.code==='KeyF');
   const s=state();
   if(ui.active){
-   if(e.code==='KeyI'||e.code==='KeyF'){ui.close();return true;}
+   if(e.code==='KeyB'||e.code==='KeyF'){ui.close();return true;}
    if(/^Digit[1-9]$/.test(e.code))return switchSlot(Number(e.code.at(-1))-1,false);
    return false;
   }
@@ -158,7 +163,7 @@ export function createCampusItems({scene,camera,canvas,world,models={},state,toa
   }
   if(result===1)return true;
   if(!active)return false;
-  if(e.code==='KeyI')return openInventory();
+  if(e.code==='KeyB')return openInventory();
   if(/^Digit[1-9]$/.test(e.code))return switchSlot(Number(e.code.at(-1))-1);
   return false;
  }
@@ -222,8 +227,18 @@ export function createCampusItems({scene,camera,canvas,world,models={},state,toa
   if(t.type==='dock'){toast('把有垃圾的桶拉近，再按 F 倾倒');return true;}
   return false;
  }
+ function swing(){
+  if(held?.kind!==SKYDIVE_ITEM||!isActive(state()))return false;
+  if(!attackFX){attackFX=.001;sync();}
+  return true;
+ }
  function begin(viaKey=false){
   if(!held||supply(held.kind)||!isActive(state())||consume||charge!==null)return false;
+  if(held.kind===SKYDIVE_ITEM){
+    if(!viaKey)return swing();
+    if(!displayFX&&!attackFX){displayFX=.001;sync();}
+    return true;
+  }
   if(held.kind==='trinket'){if(!viaKey||toyFX||inspectFX)return false;toyFX=.001;sync();return true;}
   if(food(held.kind)){consume=.001;sync();return true;}
   charge=perf();sync();return true;
@@ -235,7 +250,7 @@ export function createCampusItems({scene,camera,canvas,world,models={},state,toa
  }
  function release(){
   if(charge===null)return false;const power=clamp((perf()-charge)/850,0,1);charge=null;
-  const s=state();if(!isActive(s)||!held||food(held.kind)||supply(held.kind)||held.kind==='trinket'){sync();return false;}
+  const s=state();if(!isActive(s)||!held||food(held.kind)||supply(held.kind)||held.kind==='trinket'||held.kind===SKYDIVE_ITEM){sync();return false;}
   const w=s.walker,base=world.walkHeight(w.x,w.z);
   const openMouths=bins.filter(b=>b.open&&b.angle>.85)
     .map(b=>b.root.position.clone().add(V(0,.97,0)));
@@ -264,7 +279,7 @@ export function createCampusItems({scene,camera,canvas,world,models={},state,toa
   if(vitals.step(dt,isActive(s)&&s.moving&&!s.tour&&!document.hidden))active=true;
   const damage=vitals.sampleFall(footMotion);
   if(damage){toast('落地稍重 · 健康 −'+Math.ceil(damage));active=true;}
-  if(!isActive(s)){cancel();discovery.reset();if(towing)dropTow();if(consume)consume=0;if(toyFX)toyFX=0;if(inspectFX)inspectFX=0;}
+  if(!isActive(s)){cancel();discovery.reset();if(towing)dropTow();if(consume)consume=0;if(toyFX)toyFX=0;if(inspectFX)inspectFX=0;displayFX=attackFX=0;}
   if(towing){stepTow(s,dt);active=true;}
   if(consume){consume+=dt;active=true;if(consume>=.76){const was=held?.kind;if(food(was)){
    const waste=ITEMS[was].waste||(form(was)==='snack'?'wrapper':'bottle'), i=pack.replace(pack.selection,waste);eaten++;vitals.eat(ITEMS[was].stamina);
@@ -273,6 +288,16 @@ export function createCampusItems({scene,camera,canvas,world,models={},state,toa
    refreshHand();
   }consume=0;}}
   if(toyFX){toyFX+=dt;if(toyFX>.85)toyFX=0;active=true;}
+  if(drawPhase<1){drawPhase=Math.min(1,drawPhase+dt/.39);active=true;}
+  if(drawPhase===1){
+    if(attackFX&&displayFX){
+      // Return along the same inspection path before the first stroke.
+      displayFX=Math.max(0,Math.min(displayFX,LOOK_TIME-displayFX,.98)-dt*5);
+      active=true;
+    }else if(attackFX){
+      attackFX+=dt;if(attackFX>=.58)attackFX=0;active=true;
+    }else if(displayFX){displayFX+=dt;if(displayFX>=LOOK_TIME)displayFX=0;active=true;}
+  }
   if(inspectFX){inspectFX+=dt;if(inspectFX>1.35)inspectFX=0;active=true;}
 
   if(charge!==null)active=true;
@@ -311,10 +336,18 @@ export function createCampusItems({scene,camera,canvas,world,models={},state,toa
   }return active;
  }
  const handCache=new WeakMap();
- function paint(nativeFirst=false){
+ function paint(nativeFirst=false,character='steve'){
    const s=state(),w=s.walker;
+   const display=held?.kind===SKYDIVE_ITEM;
+   const inspection=display?Math.min(1,displayFX/LOOK_TIME):0;
+   const hit=display&&!displayFX&&drawPhase===1?attackFX/.58:0;
+   const ramp=T.MathUtils.smoothstep;
+   const wind=ramp(hit,0,.21)*(1-ramp(hit,.21,.45));
+   const sweep=ramp(hit,.21,.54)*(1-ramp(hit,.57,1));
+   const reach=ramp(hit,.15,.45)*(1-ramp(hit,.51,.93));
+   const lift=Math.sin(Math.PI*inspection),tilt=Math.sin(2*Math.PI*inspection)*lift;
    const nativeHand=nativeFirst&&isActive(s)&&!s.tour&&!s.avatar.root.visible
-     &&!(s.avatar.root.userData.hugWeight>.10)&&(!held||food(held.kind)||supply(held.kind));
+     &&!(s.avatar.root.userData.hugWeight>.10)&&(display||(character==='steve'&&(!held||food(held.kind)||supply(held.kind))));
    stage.visible=!nativeHand&&!!held&&s.ground&&!s.dialog&&!(s.avatar.root.userData.hugWeight>.10);
    if(held&&stage.visible){const use=consume?Math.sin(Math.min(1,consume/.76)*Math.PI):0;
     if(s.avatar.root.visible){let anchor=handCache.get(s.avatar.root);
@@ -322,23 +355,48 @@ export function createCampusItems({scene,camera,canvas,world,models={},state,toa
         const root=s.avatar.root,steve=root.children.find(g=>g.isGroup&&Math.abs(g.position.x-.324)<.012&&g.position.y>1.1);
         const wrist=root.getObjectByName('HandR')||root.getObjectByName('Hand_R')||root.getObjectByName('ForearmR')||steve;
         const arm=root.getObjectByName('UpperArmR')||root.getObjectByName('UpperArm_R')||steve;
-        if(arm&&wrist){anchor={arm,wrist,forearm:root.getObjectByName('ForearmR')||root.getObjectByName('LowerArm_R'),tip:wrist===steve?V(0,-.55,-.025):wrist.name==='ForearmR'?V(0,-.17,0):V()};handCache.set(root,anchor);}
+        if(arm&&wrist){
+          const tip=wrist===steve?V(0,-.55,-.025):wrist.name==='ForearmR'?V(0,-.17,0):V();
+          const palm=wrist===steve?V(.078,-.596,-.018):wrist.name==='ForearmR'?V(-.024,-.186,.007):V(-.023,-.045,.012);
+          const gripTurn=new T.Quaternion().setFromEuler(new T.Euler(...(character==='steve'?[1.09,.04,Math.PI+.19]:[.10,Math.PI+.08,-.06]),'YXZ'));
+          anchor={arm,wrist,forearm:root.getObjectByName('ForearmR')||root.getObjectByName('LowerArm_R'),tip,palm,gripTurn};handCache.set(root,anchor);
+        }
       }
       if(food(held.kind))poseAvatarConsumable(s.avatar.root,anchor,stage,held.obj,form(held.kind),consume/.76);
       else{
       const mouth=s.avatar.root.localToWorld(V(.12,1.49,-.24)),hold=s.avatar.root.localToWorld(V(.31,1.04,-.31)),goal=hold.lerp(mouth,use);
+      if(display&&anchor){
+        const h=anchor.arm.getWorldPosition(V());
+        const f=V(-.027-lift*.09+.18*wind-.36*sweep,-.30+lift*.26+.12*wind+.16*reach-.18*(1-drawPhase),-.29-lift*.05-.16*reach).applyQuaternion(s.avatar.root.getWorldQuaternion(new T.Quaternion()));
+        goal.copy(h).add(f);
+      }
       if(anchor){const {arm,wrist,tip}=anchor;
         const joint=arm.getWorldPosition(V()),vec=wrist.localToWorld(tip.clone()).sub(joint).normalize(),to=goal.clone().sub(joint).normalize();
         const delta=new T.Quaternion().setFromUnitVectors(vec,to),qw=arm.getWorldQuaternion(new T.Quaternion());
         arm.quaternion.copy(arm.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(delta).multiply(qw));arm.updateWorldMatrix(false,true);
-        stage.position.copy(wrist.localToWorld(tip.clone()));
+        stage.position.copy(wrist.localToWorld((display?anchor.palm:tip).clone()));
       }else stage.position.copy(goal);
-      stage.rotation.set(-use*.85,w.yaw,0,'YXZ');stage.scale.setScalar(1);
+      if(display&&anchor){
+        stage.quaternion.copy(anchor.wrist.getWorldQuaternion(new T.Quaternion())).multiply(anchor.gripTurn);
+        stage.scale.setScalar(character==='naiwa'?.82:character==='tafi'?.88:.92);
+        canvas.dataset.displayMount='palm:'+character;
+      }else{stage.rotation.set(-use*.85,w.yaw,0,'YXZ');stage.scale.setScalar(1);}
       }
     }else if(food(held.kind))poseFallbackConsumable(camera,stage,held.obj,form(held.kind),consume/.76);
     else{
       stage.position.set(.215-use*.10,-.205+use*.09,-.48+use*.09).applyQuaternion(camera.quaternion).add(camera.position);stage.quaternion.copy(camera.quaternion);stage.rotateX(-use*.9);stage.rotateZ(-.10);stage.scale.setScalar(.73);
     }
+   }
+   canvas.dataset.displayAttack=hit?hit.toFixed(3):'0';
+   canvas.dataset.displayInspect=inspection?inspection.toFixed(3):'0';
+   if(!display||(!nativeHand&&!stage.visible))canvas.dataset.displayMount='';
+   if(nativeHand&&display)canvas.dataset.displayMount='first:'+character;
+   if(stage.visible&&display&&!s.avatar.root.visible){
+      canvas.dataset.displayMount='camera-fallback:'+character;
+      const d=.81, h=d*Math.tan(camera.fov*Math.PI/360),w=h*camera.aspect;
+      stage.scale.setScalar(Math.min(.84,w*1.08));
+      stage.position.set(w*(.52-.29*lift-.67*sweep),h*(-.48+.34*lift+.15*reach),-d).applyQuaternion(camera.quaternion).add(camera.position);
+      stage.quaternion.copy(camera.quaternion);stage.rotateY(.24+tilt*.5);stage.rotateZ(-.48+lift*.56);
    }
    if(stage.visible&&held.kind==='trinket'){
     const wave=Math.sin(Math.min(1,toyFX/.85)*Math.PI);
@@ -366,12 +424,12 @@ export function createCampusItems({scene,camera,canvas,world,models={},state,toa
      else if(consume)txt=(form(held.kind)==='snack'?'正在吃':'正在喝')+names[held.kind]+'…';
      else if(charge!==null)txt='松开投掷 · '+Math.round(clamp((perf()-charge)/850,0,1)*100)+'%';
      else {const line=describe(target);
-      const action=held&&!supply(held.kind)?(food(held.kind)?(form(held.kind)==='snack'?'吃':'喝')+names[held.kind]:held.kind==='trinket'?'换彩块 · Y 检视':'长按投掷'):'';
-      txt=[line,action?(coarse?action:held.kind==='trinket'?'R · '+action:'左键 / R · '+action):''].filter(Boolean).join('　|　');
+      const action=held?.kind===SKYDIVE_ITEM?'检视展示道具':held&&!supply(held.kind)?(food(held.kind)?(form(held.kind)==='snack'?'吃':'喝')+names[held.kind]:held.kind==='trinket'?'换彩块 · Y 检视':'长按投掷'):'';
+      txt=[line,action?(coarse?action:held.kind===SKYDIVE_ITEM?'左键 / F · 挥刀   R · '+action:held.kind==='trinket'?'R · '+action:'左键 / R · '+action):''].filter(Boolean).join('　|　');
      }
    }
    hint.hidden=!txt||document.body.classList.contains('clean');if(hint.textContent!==txt)hint.textContent=txt;
-   return nativeHand?{kind:held?.kind||'',form:held?form(held.kind):'',consumePhase:consume?Math.min(1,consume/.76):0,make}:null;
+   return nativeHand?{kind:held?.kind||'',form:held?form(held.kind):'',consumePhase:consume?Math.min(1,consume/.76):0,inspection,drawPhase,attack:{wind,sweep,reach},make}:null;
  }
  hint.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();if(towing||target){interact();return;}if(begin(true)){touchId=e.pointerId;hint.setPointerCapture(touchId);}});
  hint.addEventListener('pointerup',e=>{if(e.pointerId===touchId){touchId=null;release();}});
@@ -383,7 +441,17 @@ export function createCampusItems({scene,camera,canvas,world,models={},state,toa
   if(bins.some(b=>Math.hypot(x-b.root.position.x,z-b.root.position.z)<.49))return true;
   return solids.some(([p,w,d])=>Math.abs(x-p.x)<w+.13&&Math.abs(z-p.z)<d+.13);
  }
- sync();return {interact,begin,release,cancel,tick,paint,blocks,key,openInventory,
+ function setSkydiveDisplay(model){
+  if(!model||pack.has(SKYDIVE_ITEM))return false;
+  make.setAsset(SKYDIVE_ITEM,model);
+  const prev=pack.selection;
+  if(!pack.inspect()[2]){pack.select(2);pack.store(SKYDIVE_ITEM);pack.select(prev);}
+  else pack.store(SKYDIVE_ITEM);
+  refreshHand();
+  return true;
+ }
+ if(skydiveDisplay){pack.select(2);pack.store(SKYDIVE_ITEM);pack.select(0);refreshHand();}
+ sync();return {interact,begin,swing,release,cancel,tick,paint,blocks,key,openInventory,setSkydiveDisplay,
  scrollSlot(dir){
    if(!isActive(state())||towing||ui.active)return false;
    return switchSlot((pack.selection+(dir>0?1:HOTBAR_SLOTS-1))%HOTBAR_SLOTS);

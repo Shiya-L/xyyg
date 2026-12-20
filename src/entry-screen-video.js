@@ -39,6 +39,19 @@ export function entryVideoFit(screenAspect,videoWidth,videoHeight) {
   return a>=screenAspect?[1,screenAspect/a]:[a/screenAspect,1];
 }
 
+export function entryVideoVolume(distance,radius=25) {
+  if(!Number.isFinite(distance)||!Number.isFinite(radius)||distance<0||radius<=0||distance>=radius)return 0;
+  const near=Math.min(4,radius*.25);
+  return .38*(1-Math.max(0,distance-near)/(radius-near))**1.65;
+}
+function detectAudio(video) {
+  try {
+    return video.audioTracks?.length>0 || video.mozHasAudio===true
+      || video.webkitAudioDecodedByteCount>0 ? 'present' : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
 // Limit only the small GPU upload surface, not the file selected by the player.
 export function entryVideoTextureSize(width,height,maxTextureSize=MAX_EDGE) {
   if(!Number.isFinite(width)||!Number.isFinite(height)||width<1||height<1)return [0,0];
@@ -75,17 +88,18 @@ function createMaterial(target,canvas,fit) {
   return {tex,mat};
 }
 
-export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()=>{},maxDistance=74,maxTextureSize=MAX_EDGE}={}) {
+export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()=>{},maxDistance=74,maxAudioDistance=25,maxTextureSize=MAX_EDGE}={}) {
   let target=scene?chooseEntryVideoPanel(scene):null;
-  const cam=new T.Vector3(),proj=new T.Matrix4(),fr=new T.Frustum(),now=()=>performance.now();
+  const cam=new T.Vector3(),proj=new T.Matrix4(),fr=new T.Frustum();
   const d=typeof document==='undefined'?null:document;
   const windowRef=d?.defaultView;
   const listeners=new Set();
   let current=null,disposed=false,pausedByUser=false;
-  let state={state:target?'idle':'unsupported',message:target?'本机视频，不上传。':'大屏模型加载中…'};
+  let state={state:target?'idle':'unsupported',message:target?'本机视频，不上传。':'大屏模型加载中…',audioEnabled:false,media:null};
   const set=(kind,message)=>{
-    if(state.state===kind&&state.message===message)return;
-    state={state:kind,message};
+    const p=current, audioEnabled=!!p?.audioEnabled, media=p?.media??null;
+    if(state.state===kind&&state.message===message&&state.audioEnabled===audioEnabled&&state.media===media)return;
+    state={state:kind,message,audioEnabled,media};
     for(const f of listeners)f({...state});
   };
   function refreshTarget(){
@@ -98,13 +112,35 @@ export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()
     set('idle','本机视频，不上传。');
     return target;
   }
-  function visible(){
-    if(!camera||!target||!d||d.hidden)return false;
+  function cameraReadout(){
+    if(!camera||!target||!d||d.hidden)return {inView:false,distance:Infinity};
     camera.updateWorldMatrix(true,false);
     cam.setFromMatrixPosition(camera.matrixWorld).sub(target.sphere.center);
-    if(cam.lengthSq()>maxDistance*maxDistance||cam.dot(target.normal)<=0)return false;
+    const distance=cam.length();
+    if(distance>maxDistance||cam.dot(target.normal)<=0)return {inView:false,distance};
     proj.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-    return fr.setFromProjectionMatrix(proj,camera.coordinateSystem,camera.reversedDepth).intersectsSphere(target.sphere);
+    const inView=fr.setFromProjectionMatrix(proj,camera.coordinateSystem,camera.reversedDepth).intersectsSphere(target.sphere);
+    return {inView,distance};
+  }
+  function mediaInfo(p){
+    const e=p.video;
+    if(!e.videoWidth||!e.videoHeight)return;
+    const width=e.videoWidth,height=e.videoHeight;
+    const canvasWidth=p.canvas?.width??0,canvasHeight=p.canvas?.height??0;
+    const audio=detectAudio(e),duration=Number.isFinite(e.duration)?e.duration:null;
+    const q=p.media;
+    if(q?.width===width&&q.height===height&&q.canvasWidth===canvasWidth&&q.canvasHeight===canvasHeight
+       &&q.audio===audio&&q.duration===duration)return;
+    p.media=Object.freeze({width,height,canvasWidth,canvasHeight,audio,duration});
+    set(state.state,state.message);
+  }
+  function statusFor(p,fallback){
+    if(p!==current)return;
+    if(pausedByUser){set('paused',fallback||'已暂停。');return}
+    if(!p.wanted){
+      set('ready',p.audioEnabled?'已选本机视频，靠近后可听到声音。':'已选本机视频，靠近大屏自动播放。');return;
+    }
+    set('playing',p.audioEnabled?'本机循环播放 · 声音随距离渐弱。':'本机静音循环播放。');
   }
   function cancelFrame(p){
     if(p.request===null)return;
@@ -124,10 +160,10 @@ export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()
     }
   }
   function updateFrame(p) {
-    if(p!==current||p.request!==null||!p.wanted||p.video.paused)return;
+    if(p!==current||p.request!==null||!p.drawVisible||p.video.paused)return;
     const tick=(stamp,meta)=>{
       p.request=null;p.frameTimer=null;
-      if(p!==current||!p.wanted||p.video.paused)return;
+      if(p!==current||!p.drawVisible||p.video.paused)return;
       if(stamp-p.lastRender>=1000/24-2&&
          (meta?.mediaTime!==undefined||p.video.currentTime!==p.lastMedia)){
         if(drawFrame(p)){p.lastRender=stamp;p.lastMedia=p.video.currentTime;invalidate()}
@@ -144,10 +180,10 @@ export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()
     if(!p)return;
     if(p.loadTimer!==null)windowRef.clearTimeout(p.loadTimer);
     p.loadTimer=null;
-    p.wanted=false;cancelFrame(p);
+    p.wanted=p.drawVisible=false;cancelFrame(p);
     p.events.abort();
     if(target?.mesh.material===p.mat)target.mesh.material=target.poster;
-    p.video.pause();
+    p.video.muted=true;p.video.volume=0;p.video.pause();
     p.video.removeAttribute('src');
     p.video.load();
     if(p.url)windowRef.URL.revokeObjectURL(p.url);
@@ -175,7 +211,13 @@ export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()
     },error=>{
       if(p!==current||!p.wanted||error?.name==='AbortError')return;
       if(error?.name==='NotAllowedError'){
-        pausedByUser=true;tickVisibility();set('paused','浏览器暂未允许播放，点「继续」重试。');
+        if(p.audioEnabled){
+          p.audioEnabled=false;p.video.muted=true;p.video.volume=0;
+          p.retryWhenSettled=true;tickVisibility();statusFor(p);
+          notify('浏览器暂未允许声音，已保持静音；靠近大屏后可再点「开启声音」。');
+        }else{
+          pausedByUser=true;tickVisibility();statusFor(p,'浏览器暂未允许播放，点「继续」重试。');
+        }
       }else fail(p,'无法播放这个视频，已恢复原画。请试 H.264 的 MP4 或 WebM。');
     }).finally(()=>{
       p.pending=false;
@@ -185,32 +227,44 @@ export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()
   }
   function tickVisibility(){
     const p=current;if(!p||!p.mat||disposed)return;
-    const near=visible();
-    const want=near&&!pausedByUser;
+    const {inView,distance}=cameraReadout();
+    const volume=p.audioEnabled&&!pausedByUser?entryVideoVolume(distance,Math.min(maxAudioDistance,maxDistance)):0;
+    // Safari on some mobile devices reserves volume to hardware, so explicitly
+    // mute whenever out of earshot; the screen may still be visible from afar.
+    const audible=volume>0;
+    if(p.video.muted===audible)p.video.muted=!audible;
+    if(volume===0||Math.abs(p.video.volume-volume)>.003)p.video.volume=volume;
+    const drawVisible=inView&&!pausedByUser;
+    if(p.drawVisible!==drawVisible){
+      p.drawVisible=drawVisible;
+      if(drawVisible){drawFrame(p);if(p!==current)return;invalidate();updateFrame(p)}
+      else cancelFrame(p);
+    }
+    const want=drawVisible||audible;
     if(p.wanted===want)return;
     p.wanted=want;
     if(!want){
       p.retryWhenSettled=false;p.video.pause();cancelFrame(p);
-      if(!pausedByUser)set('ready','已选本机视频，靠近大屏自动播放。');
-      return;
+    }else{
+      tryPlay(p);updateFrame(p);invalidate();
     }
-    const v=p.video,c=p.canvas;
-    set('playing',c.width===v.videoWidth&&c.height===v.videoHeight?
-      '正在本机静音循环播放。':
-      '本机静音循环｜原片 '+v.videoWidth+'×'+v.videoHeight+'，大屏 '+c.width+'×'+c.height+'。');
-    tryPlay(p);updateFrame(p);invalidate();
+    statusFor(p);
   }
   function pause(){
     if(!current||!current.mat)return;
-    pausedByUser=true;tickVisibility();set('paused','已暂停。');
+    pausedByUser=true;tickVisibility();statusFor(current);
   }
   function resume(){
-    if(!current||!current.mat)return;
-    pausedByUser=false;tickVisibility();
-    if(!current.wanted)set('ready','已选本机视频，靠近大屏自动播放。');
-    // A previously rejected play() may still be settling on this user click.
-    // Only a genuine click should ask again; frame loops do not auto retry.
-    else tryPlay(current);
+    const p=current;if(!p?.mat)return;
+    pausedByUser=false;tickVisibility();statusFor(p);
+    if(p===current&&p.wanted)tryPlay(p);
+  }
+  function toggleAudio(event){
+    const p=current;if(!event.isTrusted||!p?.mat||disposed)return;
+    p.audioEnabled=!p.audioEnabled;
+    // Unmute during the real click if in earshot, never during file selection.
+    tickVisibility();statusFor(p);
+    if(p===current&&p.audioEnabled&&p.wanted)tryPlay(p);
   }
   function load(file){
     if(disposed||!target||!windowRef||!file)return false;
@@ -226,7 +280,7 @@ export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()
     let url;
     try{url=windowRef.URL.createObjectURL(file)}catch{fail(null,'无法打开本机视频，已保留原画。');return false}
     const p={video:e,url,events:new AbortController(),request:null,loadTimer:null,tex:null,mat:null,canvas:null,ctx:null,wanted:null,
-             frameTimer:null,pending:false,retryWhenSettled:false,lastRender:-Infinity,lastMedia:-1};
+             frameTimer:null,pending:false,retryWhenSettled:false,lastRender:-Infinity,lastMedia:-1,drawVisible:false,audioEnabled:false,media:null};
     current=p;
     const on=(n,f)=>e.addEventListener(n,f,{signal:p.events.signal});
     const timeout=(message)=>{
@@ -235,7 +289,7 @@ export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()
     };
     timeout('读取视频信息超时，已恢复原画。');
     on('loadedmetadata',()=>{
-      if(p===current&&!p.mat)timeout('视频首帧解码超时，已恢复原画。请试 H.264 编码的 MP4。');
+      if(p===current&&!p.mat){mediaInfo(p);timeout('视频首帧解码超时，已恢复原画。请试 H.264 编码的 MP4。');}
     });
     const firstFrame=()=>{
       if(p!==current||p.mat||e.readyState<2)return;
@@ -252,9 +306,10 @@ export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()
       const fit=entryVideoFit(target.aspect,e.videoWidth,e.videoHeight);
       const {tex,mat}=createMaterial(target,canvas,fit);
       p.tex=tex;p.mat=mat;
-      target.mesh.material=mat;invalidate();tickVisibility();
+      target.mesh.material=mat;mediaInfo(p);invalidate();tickVisibility();
     };
     on('loadeddata',firstFrame);on('canplay',firstFrame);
+    on('timeupdate',()=>{if(p===current)mediaInfo(p)});
     on('error',()=>fail(p,e.error?.code===2?
       '读取本地视频失败，已恢复原画。请确认文件仍在，然后重选。':
       '当前浏览器或设备无法解码这段视频，已恢复原画。请试 H.264 编码的 MP4 或 WebM。'));
@@ -270,18 +325,30 @@ export function createEntryScreenVideo({scene,camera,invalidate=()=>{},notify=()
     const box=d.createElement('div');box.className='menu-grid';
     const input=d.createElement('input');input.type='file';input.accept=VIDEO_INPUT;input.hidden=true;
     const button=(text)=>{const b=d.createElement('button');b.type='button';b.textContent=text;box.append(b);return b};
-    const open=button('选择本地视频'),play=button('暂停'),end=button('停止并恢复');
+    const open=button('选择本地视频'),sound=button('开启声音'),play=button('暂停'),end=button('停止并恢复');
+    sound.dataset.entryScreenSound='1';sound.title='仅本机播放，大屏附近可听到';
     const hint=d.createElement('p');hint.className='entry-screen-video-status';hint.setAttribute('role','status');
-    group.append(title,box,input,hint);host.append(group);
+    const info=d.createElement('p');info.className='entry-screen-video-status';info.dataset.entryScreenInfo='1';
+    group.append(title,box,input,hint,info);host.append(group);
     open.addEventListener('click',()=>{refreshTarget();if(target)input.click()},sig);
     input.addEventListener('change',()=>{if(input.files[0])load(input.files[0]);input.value=''},sig);
     end.addEventListener('click',stop,sig);
+    sound.addEventListener('click',toggleAudio,sig);
     play.addEventListener('click',()=>state.state==='paused'?resume():pause(),sig);
     const show=(q)=>{
       hint.textContent=q.message;
       open.disabled=q.state==='unsupported';
       const ready=['ready','playing','paused'].includes(q.state);
       play.hidden=!ready;end.hidden=!ready&&q.state!=='loading';
+      sound.hidden=!ready;sound.setAttribute('aria-pressed',String(q.audioEnabled));
+      sound.textContent=q.audioEnabled?'关闭声音':'开启声音';
+      const m=q.media;info.hidden=!m;
+      info.textContent=m?
+        (m.width===m.height?'方形':m.width>m.height?'横屏':'竖屏')+' · 原片 '+m.width+'×'+m.height+
+        (m.canvasWidth?' · 大屏 '+m.canvasWidth+'×'+m.canvasHeight:'')+
+        (m.duration!==null?' · '+Math.round(m.duration)+' 秒':'')+
+        (m.audio==='present'?' · 检测到音轨':' · 音轨未确认') : '';
+
       play.textContent=q.state==='paused'?'继续':'暂停';
     };
     listeners.add(show);show(state);

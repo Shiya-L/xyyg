@@ -1,6 +1,10 @@
 import {ITEMS,HOTBAR_SLOTS as HOTBAR,BACKPACK_SLOTS as STORAGE,INVENTORY_SLOTS as SLOTS} from './campus-inventory.js';
+import {TEXTURES} from './asset-manifest.js';
+
+const skydiveIcon=TEXTURES['skydive-icon']||null;
 
 const SVG={
+ skydiveDisplay:'<path fill="#58c19c" d="m16 3 10 8-3 13-7 5-8-5-2-13z"/><path fill="#a1edc8" d="m16 3 4 10-4 16-5-16z"/><path d="M6 11l5 2h9l6-2"/>' ,
  snack:'<path fill="#dda872" d="M6 6h20v20H6z"/><path fill="#f6d09a" d="M6 6h20v5H6z"/><path d="M6 13h20M6 23h20m-15-6h10m-7 3h4"/>',
  drink:'<path fill="#85adc5" d="M9 7h14v20H9z"/><path fill="#e8eff1" d="M9 5h14v5H9zm0 17h14v5H9z"/><path d="M16 11v8m-4-4h8m-7-3 6 6m0-6-6 6"/>',
  candy:'<path fill="#eaa3b0" d="m4 12 7 1h11l6-3-2 12-6-3h-8l-8 3z"/><circle fill="#f6cad2" cx="16" cy="16" r="6"/><path d="M14 16q2-3 4 0"/>',
@@ -22,7 +26,9 @@ Object.assign(SVG,{
  lemonSoda:'<path fill="#c0df71" d="M13 6h6v4l4 5v12q-6 3-14 0V15l4-5Z"/><path fill="#f1d368" d="M12 3h8v4h-8Z"/><path fill="#7baa55" d="M9 16h14v8H9Z"/><circle fill="#ffe386" cx="16" cy="19.5" r="4.3"/><path d="m16 16 .2 3.5-3 .5m3-.5 2 2" stroke="#c99b3d" stroke-width="1"/>',
  icedTea:'<path fill="#cf8739" d="M13 7h6v3l3.5 4 .5 12q0 2-3 2h-8q-3 0-3-2l.5-12 3.5-4Z"/><path fill="#a44339" d="M12 3h8v5h-8Z"/><path fill="#f0ce84" d="m9.5 16 13-3 .3 8-13.5 3Z"/><path fill="#657629" d="M13 20q0-5 7-5-1 5-7 5Z"/><path d="m12 22 6-5" stroke="#46613c" stroke-width="1"/>'
 });
-const icon=kind=>'<i class="pack-illustration" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="#342b26" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round">'+(SVG[kind]||'')+'</svg></i>';
+const icon=kind=>kind==='skydiveDisplay'&&skydiveIcon
+  ? '<i class="pack-illustration pack-skydive-icon" aria-hidden="true"><img src="'+skydiveIcon+'" alt="" draggable="false"></i>'
+  : '<i class="pack-illustration" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="#342b26" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round">'+(SVG[kind]||'')+'</svg></i>';
 const n=value=>value.toLocaleString('zh-CN');
 const storageIndex=i=>i>=HOTBAR;
 const slotName=i=>storageIndex(i)?'收纳 '+(i-HOTBAR+1)+'号':'快捷栏 '+(i+1)+'号';

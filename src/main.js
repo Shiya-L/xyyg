@@ -5,6 +5,7 @@ import {loadRadioHorn,mountRadioSpeakers} from './campus-radio-speakers.js';
 import * as T from 'three';
 import {createEntryScreenVideo} from './entry-screen-video.js';
 import {createCampusItems} from './interact-items.js';
+import {loadSkydiveDisplay} from './skydive-display.js';
 import {loadFirstPersonArm,createFirstPersonHands} from './first-person-hand.js';
 import {pickClassDoor,updateClassDoors} from './class-door-control.js';
 import {v,PI} from './kit.js';
@@ -77,7 +78,7 @@ async function start(){
     loadBakedImage('map-small'),
   ]);
   if(progressBar)progressBar.style.width='100%';
-  const firstHands=createFirstPersonHands(renderer,canvas,nativeArm);
+  const firstHands=createFirstPersonHands(renderer,canvas,nativeArm,MODELS['skydive-display']?{tafi:null,naiwa}:null);
   const models={pending};
   if(chongliPlinth)models.chongliPlinth=chongliPlinth;
   if(fictionalPassage)models.fictionalPassage=fictionalPassage;
@@ -200,6 +201,7 @@ async function start(){
         if(loaded){
           tafi=loaded;
           avatars.set('tafi',loaded);
+          firstHands.registerAvatar('tafi',loaded);
           canvas.dataset.tafiBones=String(loaded.boneCount);
           canvas.dataset.tafiMeshes=String(loaded.meshCount);
         }
@@ -1285,7 +1287,7 @@ async function start(){
     if(isDialog()||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented||e.isComposing)return;
     if(e.code==='KeyF'&&!e.target.closest?.('input,textarea,select,[contenteditable]')){
       if(e.repeat||territory.isActive())return;
-      // F is contextual: stand first, then doors/items, then a seat, then inventory (when not in Hide-and-Seek).
+      // F is contextual: stand first, then doors/items, then a seat, then emerald swing, then inventory.
       if(seated){seatView();e.preventDefault();return;}
       if(hideSeek.isActive()){
         const door=pickClassDoor(camera);
@@ -1294,10 +1296,11 @@ async function start(){
       }else{
         if(campusItems.interact()){e.preventDefault();return;}
         if(targetSeat()){seatView();e.preventDefault();return;}
+        if(campusItems.swing()){e.preventDefault();return;}
         if(campusItems.openInventory()){e.preventDefault();return;}
       }
     }
-    if(!hideSeek.isActive()&&!territory.isActive()&&!e.repeat&&e.code==='KeyR'&&campusItems.begin(true)){e.preventDefault();return}
+    if(!hideSeek.isActive()&&!territory.isActive()&&!e.repeat&&e.code==='KeyR'&&!e.target.closest?.('input,textarea,select,[contenteditable]')&&campusItems.begin(true)){e.preventDefault();return}
     if(e.code==='Escape')multiplayer.declineHug();
     if(e.code==='KeyG'&&!e.repeat&&!e.target.closest?.('input,textarea,[contenteditable]')&&multiplayer.pressHug(multiplayerPose())){
       e.preventDefault();return;
@@ -1333,7 +1336,7 @@ async function start(){
     if(e.code==='KeyC'&&!e.repeat){if(!hideSeek.isActive()&&!territory.isActive())select(10)}
     if(e.code==='KeyM'&&!territory.isActive())openMap();
     if(e.code==='KeyN'&&!hideSeek.isActive())applyTimeMode(time+1,true);
-    if(e.code==='KeyB')$('#audio').click();
+    if(e.code==='KeyO')$('#audio').click();
     if(e.code==='KeyU'&&!territory.isActive())guestbook.open();
     if(e.code==='KeyK'&&!territory.isActive())assistant.open();
     if(e.code==='KeyP'&&!hideSeek.isActive()&&!territory.isActive()){pomodoro.toggle();updateUI()}
@@ -1460,7 +1463,8 @@ async function start(){
     const wetFrame=!hideSeek.isActive()&&!territory.isActive()&&weather!=='clear'&&!document.hidden&&!isDialog()&&skies.visible&&now-lastPaint>=(reduce?100:1000/30);
     if(dirty||animate||settlingCamera||wetFrame){
       positionCamera();if(review)applyReview(camera,review);entryVideo.tickVisibility();
-      const handFrame=campusItems.paint(firstHands.ready&&!review&&avatar===steve&&cameraViews[activeViewIndex()]==='first'&&!hideSeek.isActive()&&!territory.isActive());
+      const character=avatar===tafi?'tafi':avatar===naiwa?'naiwa':'steve';
+      const handFrame=campusItems.paint(firstHands.ready&&!review&&cameraViews[activeViewIndex()]==='first'&&!hideSeek.isActive()&&!territory.isActive(),character);
       updateSeatUI();world.wave(now*.001);light.dome.position.copy(camera.position);
       const cp=camera.position;
       if(!classroomRequested&&cp.y<24&&cp.x>50&&cp.x<110&&cp.z>-125&&cp.z<-70)ensureClassroom();
@@ -1468,13 +1472,14 @@ async function start(){
       const wet=skies.update(camera,now,renderer.getPixelRatio(),innerHeight);
       if(canvas.dataset.precipitation!==wet)canvas.dataset.precipitation=wet;
       renderer.render(scene,camera);
-      firstHands.draw(handFrame,{aspect:camera.aspect,skin:selectedSkin,moving:stepGain,phase:stride,reduced:reduce});
+      firstHands.draw(handFrame,{aspect:camera.aspect,skin:selectedSkin,character,reduced:reduce});
       if(dirty){map();project()}
       lastPaint=now;dirty=false;
       if(!ready){
         ready=true;loading.style.opacity=0;setTimeout(()=>loading.remove(),550);
         updateStreamBadge();
         pumpOutdoorQueue();
+        if(MODELS['skydive-display'])loadSkydiveDisplay().then(m=>{if(m)campusItems.setSkydiveDisplay(m);});
         refreshCampusStatus();
       }
     }
