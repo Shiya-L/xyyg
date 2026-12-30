@@ -26,6 +26,7 @@ import {applyReview} from './local-scene-review.js';
 import {createMouseLook, mousePitch} from './mouse-look.js';
 import {mainRoofHeight,redRoofHeight} from './main-roof.js';
 import {createSeatPicker,seatRoomAt,SEATED_HIP,SEATED_EYE} from './seating.js';
+import {createInput} from './input.js';
 import {createMultiplayer} from './multiplayer.js';
 import {spots,maps,indexText,icon,fromMap} from './navigation.js';
 import {northWall,eastGate,entryDisplay,displayCeiling} from './site-plan.js';
