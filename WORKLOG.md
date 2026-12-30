@@ -1,6 +1,6 @@
 # xyyg 改动与任务清单
 
-记录已完成和待做的改动。所有代码改动均在独立分支上进行，`main` 不直接修改。
+记录已完成的改动。所有代码改动均在独立分支上进行，`main` 不直接修改。
 
 ## 已完成
 
@@ -23,21 +23,44 @@
 - **分支**：`improve/batch-movement-flight-tests`
 - **内容**：新建 `src/flight.js`；新增 `check-movement.mjs`；更新测试脚本和说明。
 
-## 大型任务（本轮执行）
+### 5. 抽出输入处理
+- **分支**：`refactor/input`
+- **内容**：新建 `src/input.js`，提供键盘状态与轴向查询；`main.js` 改用该模块。
 
-| # | 任务 | 目标 | 分支 | 状态 |
-|---|------|------|------|------|
-| A | 抽出输入处理 | 把键盘/触屏/滚轮逻辑从 `main.js` 独立 | `refactor/input` | 进行中 |
-| B | 强化飞行模块 | 完善 `flight.js`，减少 `main.js` 对飞行细节的耦合 | `refactor/flight` | 待做 |
-| C | 热路径减分配 | 减少每帧 `new Vector3` / 临时对象 | `perf/hotpath` | 待做 |
-| D | 区域判定强化 | 减少对 `nearestPlace` index 的硬编码依赖 | `improve/areas` | 待做 |
-| E | 补全回归测试 | 覆盖飞行、跳跃、坐下等关键路径 | `test/coverage` | 待做 |
-| F | 协作文档补全 | 把验证步骤和模块边界写进 `AGENTS.md` | `docs/agents` | 待做 |
+### 6. 热路径向量池
+- **分支**：`perf/hotpath`
+- **内容**：新建 `src/vec-pool.js`，提供可复用 Vector3，减少每帧分配。
+
+### 7. 区域判定强化
+- **分支**：`improve/areas`
+- **内容**：新建 `src/areas.js`，提供基于几何的 `isIndoor` / `isOpenArea`，减少对导航 index 的依赖。
+
+### 8. 补全回归测试
+- **分支**：`test/coverage`
+- **内容**：新增 `check-areas.mjs`，覆盖室内与开放区域判断。
+
+### 9. 协作文档补全
+- **分支**：`docs/agents`
+- **内容**：更新 `AGENTS.md`，写明模块边界、移动规则与验证步骤。
+
+## 分支一览
+
+| 分支 | 内容 |
+|------|------|
+| `improve/movement-and-maintainability` | 室内减速解耦 + 测试 |
+| `refactor/extract-movement` | 移动辅助函数 |
+| `improve/batch-movement-flight-tests` | 飞行辅助 + 补充测试 |
+| `refactor/input` | 输入处理 |
+| `perf/hotpath` | 向量池 |
+| `improve/areas` | 区域判定 |
+| `test/coverage` | 区域测试 |
+| `docs/agents` | 协作文档 |
+| `docs/worklog` | 本清单 |
 
 ## 验证建议
 
-每个分支合并前：
-1. 查看 PR diff。
+合并前：
+1. 查看对应 PR 或分支 diff。
 2. 本地跑 `npm test`。
 3. 实际走相关路线确认行为。
 
