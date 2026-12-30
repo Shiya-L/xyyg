@@ -1,55 +1,45 @@
-# xyyg 已完成改动清单
+# xyyg 改动与任务清单
 
-记录已在分支上完成、等待合并的改动。`main` 未直接修改。
+记录已完成和待做的改动。所有代码改动均在独立分支上进行，`main` 不直接修改。
 
 ## 已完成
 
 ### 1. 修复 1/2 号楼之间疾跑失效
-- **问题**：导航 `index === 10 || index === 11` 被错误地用于减速，导致楼间通道也被降速。
-- **处理**：改为只在室内教室减速，通道恢复全速。
-- **位置**：`src/main.js` 速度计算处。
-- **状态**：已合入 `main`（早期修复）。
+- **问题**：导航 `index === 10 || index === 11` 被错误用于减速。
+- **处理**：改为只在室内教室减速。
+- **状态**：已合入 `main`。
 
 ### 2. 室内减速与导航 index 解耦
 - **分支**：`improve/movement-and-maintainability`
 - **PR**：[#3](https://github.com/Shiya-L/xyyg/pull/3)
-- **内容**：
-  - 用 `seatRoomAt` 判断是否在教室内部，不再硬编码导航区域编号。
-  - 新增 `check-indoor-speed.mjs` 回归测试。
-  - 更新 `AGENTS.md` 说明移动规则。
-- **效果**：1/2 号楼之间通道疾跑正常；室内教室仍减速。
+- **内容**：用 `seatRoomAt` 判断室内；新增回归测试；更新说明。
 
 ### 3. 抽出移动辅助函数
 - **分支**：`refactor/extract-movement`
 - **PR**：[#4](https://github.com/Shiya-L/xyyg/pull/4)
-- **内容**：
-  - 新建 `src/movement.js`，导出 `stepWalker` 和 `groundPace`。
-  - `main.js` 改用 `groundPace` 计算室内/室外速度。
-- **效果**：速度逻辑集中，后续改动不容易再和 UI/相机混在一起。
+- **内容**：新建 `src/movement.js`，导出 `stepWalker` / `groundPace`。
 
-### 4. 飞行辅助与补充测试（进行中，已停止）
+### 4. 飞行辅助与补充测试
 - **分支**：`improve/batch-movement-flight-tests`
-- **内容**（已推送，未开 PR）：
-  - 新建 `src/flight.js`，抽出 `flightFloor` 计算。
-  - 新增 `check-movement.mjs` 测试室内/走廊速度。
-  - 更新 `package.json` 和 `AGENTS.md`。
-- **状态**：用户确认前已停止继续推进。
+- **内容**：新建 `src/flight.js`；新增 `check-movement.mjs`；更新测试脚本和说明。
 
-## 待确认后再做
+## 大型任务（本轮执行）
 
-| 任务 | 目标 | 建议分支 |
-|------|------|----------|
-| 强化区域判定 | 减少对 `nearestPlace` index 的依赖 | `improve/areas` |
-| 热路径小优化 | 减少每帧临时对象分配 | `perf/hotpath` |
-| 更多回归测试 | 覆盖飞行高度、跳跃、坐下 | `test/coverage` |
-| 文档补全 | 把验证步骤写进协作说明 | `docs/agents` |
+| # | 任务 | 目标 | 分支 | 状态 |
+|---|------|------|------|------|
+| A | 抽出输入处理 | 把键盘/触屏/滚轮逻辑从 `main.js` 独立 | `refactor/input` | 进行中 |
+| B | 强化飞行模块 | 完善 `flight.js`，减少 `main.js` 对飞行细节的耦合 | `refactor/flight` | 待做 |
+| C | 热路径减分配 | 减少每帧 `new Vector3` / 临时对象 | `perf/hotpath` | 待做 |
+| D | 区域判定强化 | 减少对 `nearestPlace` index 的硬编码依赖 | `improve/areas` | 待做 |
+| E | 补全回归测试 | 覆盖飞行、跳跃、坐下等关键路径 | `test/coverage` | 待做 |
+| F | 协作文档补全 | 把验证步骤和模块边界写进 `AGENTS.md` | `docs/agents` | 待做 |
 
 ## 验证建议
 
-合并前建议：
-1. 查看对应 PR 的 diff。
+每个分支合并前：
+1. 查看 PR diff。
 2. 本地跑 `npm test`。
-3. 实际走一遍相关路线（楼间通道疾跑、室内减速、飞行）。
+3. 实际走相关路线确认行为。
 
 ---
 
