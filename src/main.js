@@ -26,6 +26,7 @@ import {applyReview} from './local-scene-review.js';
 import {createMouseLook, mousePitch} from './mouse-look.js';
 import {mainRoofHeight,redRoofHeight} from './main-roof.js';
 import {createSeatPicker,seatRoomAt,SEATED_HIP,SEATED_EYE} from './seating.js';
+import {createMinimap} from './minimap.js';
 import {createMultiplayer} from './multiplayer.js';
 import {spots,maps,indexText,icon,fromMap} from './navigation.js';
 import {northWall,eastGate,entryDisplay,displayCeiling} from './site-plan.js';
@@ -46,6 +47,7 @@ async function start(){
   const review=location.protocol==='file:'?new URLSearchParams(location.search).get('photo'):null;
   document.querySelectorAll('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i));
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
+  const minimap=createMinimap();minimap.mount();
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(47,1,.35,2100);
   const [gate,models,tafi,naiwa,nativeArm,radioHorn,redBrickMap,skydiveDisplay]=await Promise.all([loadMainGate(),loadCampusModels(),loadTafi(scene),loadNaiwa(scene),loadFirstPersonArm(),loadRadioHorn(),loadExteriorBrickMap(brickSwatch,brickNormal),loadSkydiveDisplay()]);
   const firstHands=createFirstPersonHands(renderer,canvas,nativeArm,skydiveDisplay?{tafi,naiwa}:null);
