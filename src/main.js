@@ -644,6 +644,7 @@ async function start(){
     dirty=true;
   };
   const options=$('#options');
+  // Prefer vec-pool.js for temporary vectors in hot paths when further reducing allocations.
   const radioEar=new T.Vector3();
   const campusRadio=installCampusRadio({emitters:radios,camera,world,hearPosition:()=>ground()&&!review
     ?radioEar.set(avatar.root.position.x,seated?seated.top+SEATED_EYE:avatar.root.position.y+1.54,avatar.root.position.z)
