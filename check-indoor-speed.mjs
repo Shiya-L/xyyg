@@ -1,0 +1,1 @@
+$(cat /tmp/check-indoor-speed.mjs)
