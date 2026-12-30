@@ -26,6 +26,7 @@ import {applyReview} from './local-scene-review.js';
 import {createMouseLook, mousePitch} from './mouse-look.js';
 import {mainRoofHeight,redRoofHeight} from './main-roof.js';
 import {createSeatPicker,seatRoomAt,SEATED_HIP,SEATED_EYE} from './seating.js';
+import {stepWalker, groundPace} from './movement.js';
 import {createMultiplayer} from './multiplayer.js';
 import {spots,maps,indexText,icon,fromMap} from './navigation.js';
 import {northWall,eastGate,entryDisplay,displayCeiling} from './site-plan.js';
@@ -898,10 +899,11 @@ async function start(){
       const x=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+stickX;
       const z=key('KeyS','ArrowDown')-key('KeyW','ArrowUp')+stickY;
       if(x||z){
+        // Speed: indoor classrooms half pace via groundPace; corridors stay full.
         const speed=dt*(key('ShiftLeft','ShiftRight')?2.35:1)/Math.max(1,Math.hypot(x,z));
         if(ground()){
           if(freeFly){const pace=dt*28/Math.max(1,Math.hypot(x,z));move(x*pace,z*pace)}
-          else if(!landing){const pace=index===10?2.5:5;move(x*speed*pace,z*speed*pace)}
+          else if(!landing){const pace=groundPace(world.seatRooms,walker.x,walker.z);move(x*speed*pace,z*speed*pace)}
         }
         else pan(x*speed*orbit.r*.36,z*speed*orbit.r*.36);
         dirty=true;
