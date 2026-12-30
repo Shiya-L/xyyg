@@ -4,63 +4,45 @@
 
 ## 已完成
 
-### 1. 修复 1/2 号楼之间疾跑失效
-- **问题**：导航 `index === 10 || index === 11` 被错误用于减速。
-- **处理**：改为只在室内教室减速。
-- **状态**：已合入 `main`。
+### 基础修复与重构
+- 修复 1/2 号楼之间疾跑失效（已合入 main）
+- 室内减速与导航 index 解耦（`improve/movement-and-maintainability` / PR #3）
+- 抽出移动辅助函数（`refactor/extract-movement` / PR #4）
+- 飞行辅助与补充测试（`improve/batch-movement-flight-tests`）
+- 抽出输入处理（`refactor/input` / PR #5）
+- 热路径向量池（`perf/hotpath` / PR #6）
+- 区域判定强化（`improve/areas` / PR #7）
+- 补全回归测试（`test/coverage` / PR #8）
+- 协作文档补全（`docs/agents` / PR #9）
 
-### 2. 室内减速与导航 index 解耦
-- **分支**：`improve/movement-and-maintainability`
-- **PR**：[#3](https://github.com/Shiya-L/xyyg/pull/3)
-- **内容**：用 `seatRoomAt` 判断室内；新增回归测试；更新说明。
-
-### 3. 抽出移动辅助函数
-- **分支**：`refactor/extract-movement`
-- **PR**：[#4](https://github.com/Shiya-L/xyyg/pull/4)
-- **内容**：新建 `src/movement.js`，导出 `stepWalker` / `groundPace`。
-
-### 4. 飞行辅助与补充测试
-- **分支**：`improve/batch-movement-flight-tests`
-- **内容**：新建 `src/flight.js`；新增 `check-movement.mjs`；更新测试脚本和说明。
-
-### 5. 抽出输入处理
-- **分支**：`refactor/input`
-- **内容**：新建 `src/input.js`，提供键盘状态与轴向查询；`main.js` 改用该模块。
-
-### 6. 热路径向量池
-- **分支**：`perf/hotpath`
-- **内容**：新建 `src/vec-pool.js`，提供可复用 Vector3，减少每帧分配。
-
-### 7. 区域判定强化
-- **分支**：`improve/areas`
-- **内容**：新建 `src/areas.js`，提供基于几何的 `isIndoor` / `isOpenArea`，减少对导航 index 的依赖。
-
-### 8. 补全回归测试
-- **分支**：`test/coverage`
-- **内容**：新增 `check-areas.mjs`，覆盖室内与开放区域判断。
-
-### 9. 协作文档补全
-- **分支**：`docs/agents`
-- **内容**：更新 `AGENTS.md`，写明模块边界、移动规则与验证步骤。
+### 拓展功能
+- 书签位置（`feat/bookmarks` / PR #10）
+  - `src/bookmarks.js`：localStorage 保存/读取收藏位置
+- 俯视小地图（`feat/minimap` / PR #11）
+  - `src/minimap.js`：右下角显示当前位置与朝向
+- 截图分享（`feat/screenshot` / PR #12）
+  - `src/screenshot.js`：截取 canvas 并下载或分享
 
 ## 分支一览
 
-| 分支 | 内容 |
-|------|------|
-| `improve/movement-and-maintainability` | 室内减速解耦 + 测试 |
-| `refactor/extract-movement` | 移动辅助函数 |
-| `improve/batch-movement-flight-tests` | 飞行辅助 + 补充测试 |
-| `refactor/input` | 输入处理 |
-| `perf/hotpath` | 向量池 |
-| `improve/areas` | 区域判定 |
-| `test/coverage` | 区域测试 |
-| `docs/agents` | 协作文档 |
-| `docs/worklog` | 本清单 |
+| 分支 | 内容 | PR |
+|------|------|-----|
+| `improve/movement-and-maintainability` | 室内减速解耦 | #3 |
+| `refactor/extract-movement` | 移动辅助 | #4 |
+| `refactor/input` | 输入处理 | #5 |
+| `perf/hotpath` | 向量池 | #6 |
+| `improve/areas` | 区域判定 | #7 |
+| `test/coverage` | 区域测试 | #8 |
+| `docs/agents` | 协作文档 | #9 |
+| `feat/bookmarks` | 书签位置 | #10 |
+| `feat/minimap` | 小地图 | #11 |
+| `feat/screenshot` | 截图分享 | #12 |
+| `docs/worklog` | 本清单 | — |
 
 ## 验证建议
 
 合并前：
-1. 查看对应 PR 或分支 diff。
+1. 查看对应 PR diff。
 2. 本地跑 `npm test`。
 3. 实际走相关路线确认行为。
 
