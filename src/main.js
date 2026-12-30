@@ -898,10 +898,11 @@ async function start(){
       const x=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+stickX;
       const z=key('KeyS','ArrowDown')-key('KeyW','ArrowUp')+stickY;
       if(x||z){
+        // Indoor classrooms slow movement; outdoor corridors and plazas keep full speed.
         const speed=dt*(key('ShiftLeft','ShiftRight')?2.35:1)/Math.max(1,Math.hypot(x,z));
         if(ground()){
           if(freeFly){const pace=dt*28/Math.max(1,Math.hypot(x,z));move(x*pace,z*pace)}
-          else if(!landing){const pace=index===10?2.5:5;move(x*speed*pace,z*speed*pace)}
+          else if(!landing){const pace=seatRoomAt(world.seatRooms,walker.x,walker.z)?2.5:5;move(x*speed*pace,z*speed*pace)}
         }
         else pan(x*speed*orbit.r*.36,z*speed*orbit.r*.36);
         dirty=true;

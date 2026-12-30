@@ -9,7 +9,7 @@
     "start": "node build.mjs --serve",
     "start:local": "node build.mjs --serve",
     "start:server": "node serve.mjs",
-    "test": "node check-layout.mjs && node check-mouse-look.mjs && node check-flight.mjs && node check-multiplayer.mjs"
+    "test": "node check-layout.mjs && node check-mouse-look.mjs && node check-flight.mjs && node check-multiplayer.mjs && node check-indoor-speed.mjs"
   },
   "dependencies": {
     "three": "^0.180.0",
