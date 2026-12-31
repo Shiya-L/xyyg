@@ -1427,7 +1427,7 @@ async function start(){
         if(ground()){
           if(freeFly){const pace=dt*28/Math.max(1,Math.hypot(x,z));move(x*pace,z*pace)}
           else if(!landing){
-            const basePace=territory.isActive()?5.6:(index===10||index===11?2.5:5);
+            const basePace=territory.isActive()?5.6:(index===10?2.5:5);
             const pace=basePace*hideSeek.speedMultiplier();
             move(x*speed*pace,z*speed*pace);
           }
